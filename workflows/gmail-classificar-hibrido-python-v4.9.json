@@ -1,0 +1,980 @@
+{
+  "name": "Gmail - classificar e salvar vagas (v4.9 empresa)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "k5000000-0000-4000-8000-000000000001",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "message",
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": 5,
+        "simple": true,
+        "filters": {
+          "readStatus": "both",
+          "q": "in:inbox"
+        },
+        "options": {}
+      },
+      "id": "k5000000-0000-4000-8000-000000000002",
+      "name": "Gmail - ler 5 e-mails",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "pythonNative",
+        "pythonCode": "# Pré-classificador v4.4 — SEM TOKEN\n# n8n Code node -> Language: Python | Mode: Run Once for Each Item\n# Novo: regras para \"Aguardamos sua resposta\", \"Proposta de estágio\",\n# \"Retorno sobre a candidatura\", \"Confirmação de cadastro\", cargos sozinhos etc.\n# Sem imports.\n\ndados = _item[\"json\"]\n\n\ndef campo(*nomes):\n    for nome in nomes:\n        valor = dados.get(nome)\n        if valor is not None and str(valor).strip() != \"\":\n            return str(valor)\n    return \"\"\n\n\ndef limpar(texto):\n    s = str(texto or '').strip()\n    for separador in (' - ', ' | ', ' – ', '\\n'):\n        if separador in s:\n            s = s.split(separador)[0]\n    return s.strip(' .:!?')\n\n\ndef depois_de(texto, marcadores):\n    baixo = str(texto or '').lower()\n    for m in marcadores:\n        i = baixo.find(m)\n        if i >= 0:\n            return limpar(str(texto)[i + len(m):])\n    return ''\n\n\nassunto = campo(\"subject\", \"Subject\")\ntexto = campo(\"text\", \"Text\", \"snippet\", \"Snippet\")\nhtml = campo(\"html\", \"Html\")\nremetente = campo(\"from\", \"From\").lower()\nremetente_original = campo(\"from\", \"From\")\n\ntry:\n    payload = dados.get(\"payload\") or {}\n    for h in payload.get(\"headers\", []) or []:\n        nome = str(h.get(\"name\") or \"\").lower()\n        valor = str(h.get(\"value\") or \"\")\n        if nome == \"from\" and (not remetente):\n            remetente = valor.lower()\n            remetente_original = valor\n        if nome == \"subject\" and (not assunto):\n            assunto = valor\nexcept Exception:\n    pass\n\ncorpo = (texto + \" \" + html).strip()[:6000]\ntudo = (assunto + \" \" + corpo).lower()\npontos_cand = 0\npontos_entrevista = 0\npontos_retorno = 0\npontos_alerta = 0\npontos_outro = 0\norigem = \"regras\"\n\neh_alerta = (\n    \"jobalerts-noreply@linkedin.com\" in remetente\n    or \"donotreply@jobalert.indeed.com\" in remetente\n)\neh_processo = (\n    \"no-reply@gupy.com.br\" in remetente\n    or \"jobs-noreply@linkedin.com\" in remetente\n    or \"info@infojobs.com.br\" in remetente\n    or \"indeedapply@indeed.com\" in remetente\n    or \"no-reply@ada.tech\" in remetente\n)\n\nif \"info@infojobs.com.br\" in remetente and (\n    \"utm_source=alerta\" in tudo or \"vagas recomendadas\" in assunto.lower()\n):\n    eh_alerta = True\n    eh_processo = False\n\nif eh_alerta:\n    pontos_alerta = 10\n    origem = \"remetente-alerta\"\nelif eh_processo:\n    origem = \"remetente-processo\"\n\ntermos_retorno = [\n    \"obrigada pelo interesse\", \"agradecer pelo interesse\", \"agradecemos sua participação\",\n    \"agradecemos sua participacao\", \"não seguiremos\", \"nao seguiremos\",\n    \"não foi possível seguir\", \"nao foi possivel seguir\", \"não avançaremos\",\n    \"nao avancaremos\", \"não avançar\", \"nao avancar\", \"não atende plenamente\",\n    \"nao atende plenamente\", \"infelizmente\", \"vaga congelada\",\n    \"candidatura_descartada\", \"retorno do seu processo seletivo\",\n    \"processo seletivo finalizado\", \"não seguimos com sua candidatura\",\n    \"email_jobs_application_rejected_01\",\n    # novos (teste do usuario)\n    \"aguardamos sua resposta\", \"próximos passos\", \"proximos passos\",\n    \"documentação admissional\", \"documentacao admissional\",\n    \"proposta de estágio\", \"proposta de estagio\",\n    \"banco de talentos\", \"avançou no processo\", \"avancou no processo\",\n    \"resultado do processo seletivo\", \"retorno sobre a candidatura\",\n    \"acompanhamento da candidatura\", \"acompanhamento -\",\n    # novos (testes complexos C03/C06 e aprovacao)\n    \"seguir com a contratação\", \"seguir com a contratacao\",\n    \"documentos para contratação\", \"documentos para contratacao\",\n    \"para contratação, precisamos\", \"para contratacao, precisamos\",\n    \"foi um prazer conversar\", \"admiramos muito sua dedicação\",\n    \"admiramos muito sua dedicaçao\", \"foi aprovado\", \"dados bancários\",\n    \"dados bancarios\",\n]\n\ntermos_entrevista = [\n    \"etapa desbloqueada\", \"nova etapa\", \"próxima etapa\", \"proxima etapa\",\n    \"próxima fase\", \"proxima fase\", \"avançou para\", \"avancou para\",\n    \"passou para\", \"candidatura foi vista\", \"foi vista pela\",\n    \"assessment\", \"triagem automatizada\", \"liberada\", \"entrevista\",\n    \"selecionado para uma entrevista\", \"selecionado para\",\n    \"convidamos você\", \"convidamos voce\", \"gravação da live\", \"gravacao da live\",\n    \"live do programa\", \"checkpoint\", \"utm_source=cv-visto\",\n    \"utm_source=candidatura-proceso\", \"email_jobs_job_application_viewed_01\",\n    # novos (teste do usuario)\n    \"obrigado pela entrevista\", \"teste prático\", \"teste pratico\",\n    \"lembrete: sua entrevista\", \"reagendamento\", \"agendamento de entrevista\",\n    \"convite: entrevista\", \"entrevista técnica\", \"entrevista tecnica\",\n]\n\ntermos_candidatura = [\n    \"candidatura foi enviada\", \"inscrição recebida\", \"inscricao recebida\",\n    \"inscrição via\", \"inscricao via\", \"inscrição foi enviada\",\n    \"inscricao foi enviada\", \"confirmação da sua inscrição\",\n    \"confirmacao da sua inscricao\", \"candidatou-se\", \"se inscreveu\",\n    \"não finalizou a sua candidatura\", \"nao finalizou a sua candidatura\",\n    \"finalizar candidatura\", \"foi confirmada\", \"realizada com sucesso\",\n    \"utm_source=postcandidatura_nopremium\", \"email_application_confirmation_with_nba_01\",\n    # novos (teste do usuario)\n    \"vaga encerrada\", \" - seu currículo\", \" - seu curriculo\",\n    \"documentação para sua candidatura\", \"documentacao para sua candidatura\",\n    \"confirmação de cadastro\", \"confirmacao de cadastro\",\n    \"sua candidatura está em análise\", \"sua candidatura esta em analise\",\n    \"recebemos sua candidatura\",\n    # novos (teste complexo C04)\n    \"atualização sobre suas candidaturas\", \"atualizacao sobre suas candidaturas\",\n    \"temos duas atualizações\", \"temos duas atualizacoes\", \"sua candidatura para\",\n]\n\ntermos_outro = [\n    \"vaga de estacionamento\", \"vagas no nosso curso\", \"turmas de dezembro\",\n    \"black friday\", \"desconto\", \"fatura de energia\", \"código de login\",\n    \"codigo de login\", \"assine nosso plano\", \"promoção\", \"promocao\",\n    \"newsletter\", \"cobrança\", \"cobranca\", \"boleto\",\n    \"pedido enviado\", \"seu pedido\", \"carrinho de compras\", \"fatura\",\n    \"última chance\", \"ultima chance\", \"vitalício\", \"vitalicio\",\n    # novos (teste do usuario)\n    \"50% off\", \"top 10 vagas\",\n]\n\n# Ruido que se disfaca de entrevista/retorno: peso alto para vencer a classe legitima.\ntermos_ruido_forte = [\n    \"bootcamp\", \"curso pago\", \"automatic reply\", \"ausência temporária\",\n    \"ausencia temporaria\", \"estou em férias\", \"estou em ferias\",\n]\n\n# Alertas de vaga que nao vem dos remetentes conhecidos.\ntermos_alerta_texto = [\n    \"vagas de ti para você\", \"vagas de ti para voce\",\n    \"vagas para você esta semana\", \"vagas para voce esta semana\",\n]\n\nif pontos_alerta == 0:\n    for t in termos_alerta_texto:\n        if t in tudo:\n            pontos_alerta = 10\n            origem = \"assunto-alerta\"\n\nif pontos_alerta == 0:\n    for t in termos_retorno:\n        if t in tudo:\n            pontos_retorno += 6\n    for t in termos_entrevista:\n        if t in tudo:\n            pontos_entrevista += 4\n    for t in termos_candidatura:\n        if t in tudo:\n            pontos_cand += 5\n    for t in termos_outro:\n        if t in tudo:\n            pontos_outro += 2\n    for t in termos_ruido_forte:\n        if t in tudo:\n            pontos_outro += 6\n\nif pontos_alerta >= 10:\n    classificacao = \"alerta_vaga\"\nelif pontos_retorno >= 6 and pontos_retorno >= pontos_entrevista and pontos_retorno >= pontos_cand:\n    classificacao = \"retorno_do_processo\"\nelif pontos_cand >= 5 and pontos_cand >= pontos_entrevista:\n    classificacao = \"candidatura\"\nelif pontos_entrevista >= 4 and pontos_entrevista > pontos_outro:\n    classificacao = \"entrevista\"\nelif pontos_outro >= 2:\n    classificacao = \"outra\"\nelse:\n    classificacao = \"\"\n    origem = \"ambiguo\"\n\n# Assunto que é só o nome da vaga/cargo (sem outro termo) => retorno do processo.\nif classificacao == \"\" and assunto and not eh_alerta:\n    marcadores_cargo = (\n        'estágio', 'estagio', 'analista', 'engenheiro', 'desenvolvedor',\n        'suporte técnico', 'suporte tecnico', 'trainee', 'pleno',\n        'júnior', 'junior', 'devops', 'back-end', 'backend', 'front-end',\n        'jovem aprendiz', 'full stack',\n    )\n    if any(m in assunto.lower() for m in marcadores_cargo):\n        classificacao = \"retorno_do_processo\"\n        origem = \"regras-vaga\"\n\n# ---------- Extracao de vaga e empresa (para as tabelas) ----------\nprefixos_vaga = [\n    're: ', 'retorno sobre a candidatura - ', 'acompanhamento da candidatura - ',\n    'acompanhamento - ', 'confirmação de cadastro - vaga ',\n    'confirmacao de cadastro - vaga ', 'proposta de estágio - ',\n    'proposta de estagio - ', 'documentação para sua candidatura - ',\n]\nvaga = ''\nbaixo_assunto = assunto.lower()\nfor p in prefixos_vaga:\n    if baixo_assunto.startswith(p):\n        vaga = limpar(assunto[len(p):])\n        break\nif not vaga:\n    vaga = depois_de(assunto, [\n        'para a vaga de ', 'para a vaga ', 'da vaga de ', 'da vaga ',\n        'vaga de ', 'vaga ', 'inscrição via indeed: ', 'inscricao via indeed: ',\n    ])\nif not vaga and any(m in baixo_assunto for m in (\n        'estágio', 'estagio', 'analista', 'engenheiro', 'desenvolvedor',\n        'suporte técnico', 'suporte tecnico', 'trainee', 'devops')):\n    vaga = limpar(assunto)\n\n\n# Empresa:priorizar o remetente; nunca transformar cargo/assunto em empresa.\nprovedores = ('gmail.com', 'googlemail.com', 'hotmail.com', 'outlook.com',\n              'live.com', 'yahoo.com', 'yahoo.com.br', 'icloud.com', 'me.com',\n              'aol.com', 'terra.com.br', 'bol.com.br', 'uol.com.br', 'globo.com',\n              'proton.me', 'protonmail.com', 'mail.com', 'gmx.com',\n              'ada.tech', 'gupy.com.br', 'linkedin.com', 'infojobs.com.br')\n\ngenericos = ('candidate-se', 'candidatese', 'rh', 'rrhh', 'recursos humanos',\n             'recrutamento', 'recruiting', 'suporte', 'equipe', 'time ',\n             'alertas', 'alerta', 'no-reply', 'noreply', 'nao-responda',\n             'notificacao', 'notificações', 'linkedin', 'gupy', 'infojobs',\n             'indeed', 'ada.tech', 'vagas', 'jobs', 'careers', 'carreiras',\n             'selection', 'teste', 'test ', 'test n8n', 'n8n', 'empresa',\n             'exemplo', 'loja', 'empresa x', 'escritório', 'escritorio', 'shop')\n\npalavras_cargo = ('estágio', 'estagio', 'estagiário', 'estagiaria', 'analista',\n                  'engenheiro', 'engenheira', 'desenvolvedor', 'desenvolvedora',\n                  'suporte técnico', 'suporte tecnico', 'trainee', 'devops',\n                  'júnior', 'junior', 'pleno', 'sênior', 'senior', 'intern',\n                  'internship', 'técnico', 'tecnico', 'coordenador', 'gerente',\n                  'assistente', 'programador', 'consultor', 'vaga', 'inscrição',\n                  'inscricao', 'oportunidade', 'currículo', 'curriculo',\n                  'entrevista', 'processo seletivo', '.net', 'java', 'python',\n                  'php', 'react', 'node.js', 'nodejs')\n\nruido_assunto = ('urgente', 'hoje', 'só hoje', 'so hoje', 'nova data',\n                 'pendente', 'retorno', 'lembrete', 'atualização', 'atualizacao',\n                 'importante', 'parabéns', 'parabens', 'confirmado', 'cancelado',\n                 'aguardamos', 'resposta', 'status', 'atenção', 'atencao',\n                 'próxima', 'proxima', 'seu currículo', 'seu curriculo')\n\n\ndef contem_termo(baixo, termo):\n    t = str(termo).strip().lower()\n    if not t:\n        return False\n    if len(t) <= 4:\n        separado = ' ' + ''.join(c if c.isalnum() else ' ' for c in baixo) + ' '\n        return (' ' + t + ' ') in separado\n    return t in baixo\n\n\ndef empresa_valida(s):\n    cand = limpar(s).strip(' -|·')\n    baixo = cand.lower()\n    if not cand or len(cand) > 60:\n        return ''\n    if baixo.startswith(('está', 'esta ', 'foi ', 'será', 'sera ', 'em ',\n                         'com ', 'para ', 'pela ', 'na ', 'sua ', 'seu ',\n                         'próxima ', 'proxima ', 'por ')):\n        return ''\n    if any(p in baixo for p in palavras_cargo):\n        return ''\n    if any(r in baixo for r in ruido_assunto):\n        return ''\n    if any(contem_termo(baixo, g) for g in genericos):\n        return ''\n    return cand\n\n\ndef empresa_do_dominio(endereco):\n    bruto = str(endereco or '').split('<')[-1].split('>')[0]\n    if '@' not in bruto:\n        return ''\n    dom = bruto.split('@')[-1].strip().lower().rstrip('.')\n    if not dom or dom in provedores:\n        return ''\n    for p in provedores:\n        if dom.endswith('.' + p):\n            return ''\n    for prefixo in ('www.', 'mail.', 'smtp.', 'recrutamento.', 'rh.',\n                    'carreiras.', 'careers.', 'jobs.', 'noreply.', 'no-reply.'):\n        if dom.startswith(prefixo):\n            dom = dom[len(prefixo):]\n            break\n    partes = dom.split('.')\n    if len(partes) < 2:\n        return ''\n    indice = -2\n    if len(partes) >= 3 and partes[-2] in ('com', 'net', 'org', 'gov', 'edu'):\n        indice = -3\n    nome = partes[indice].strip()\n    return empresa_valida(nome)\n\n\nempresa = empresa_valida(depois_de(assunto, [\n    'para a empresa ', 'à empresa ', 'a empresa ', 'na empresa ', 'da empresa ',\n]))\n\n# 2) Nome de exibicao do From (quando nao e generico nem cargo).\nnome_remetente = limpar(remetente_original.split('<')[0]) if '<' in remetente_original else ''\nif not empresa and nome_remetente and '@' not in nome_remetente:\n    empresa = empresa_valida(nome_remetente)\n\n# 3) Dominio do From (descartando provedores de e-mail).\nif not empresa:\n    empresa = empresa_do_dominio(remetente_original)\n\n# 4) Ultimo recurso: suffix do assunto, somente se parecer empresa de verdade.\nif not empresa and ' - ' in assunto:\n    empresa = empresa_valida(assunto.split(' - ')[-1])\n\n# Chave do cache: FNV-1a de assunto+remetente, sem guardar texto pessoal.\nbase_chave = (assunto + \"|\" + remetente).strip().lower()[:500]\nh = 2166136261\nfor ch in base_chave:\n    h = ((h ^ ord(ch)) * 16777619) & 0xFFFFFFFF\n# O prefixo invalida entradas antigas do cache (empresa extraida de forma incorreta).\ndados[\"chaveCache\"] = \"v49-%08x-%x\" % (h, len(base_chave))\n\nprecisa_ia = classificacao == \"\"\n\ndados[\"classificacao\"] = classificacao\ndados[\"precisaIA\"] = precisa_ia\ndados[\"origem\"] = origem\ndados[\"assunto\"] = assunto[:200]\ndados[\"textoCurto\"] = corpo[:300]\ndados[\"remetente\"] = remetente[:120]\ndados[\"vaga\"] = vaga[:200]\ndados[\"empresa\"] = empresa[:120]\n\nreturn _item\n"
+      },
+      "id": "k5000000-0000-4000-8000-000000000003",
+      "name": "Pré-classificar (sem token)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-precisa-ia",
+              "leftValue": "={{ String($json.precisaIA) }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "k5000000-0000-4000-8000-000000000004",
+      "name": "Precisa IA?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        800,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Classifique em UMA destas opções exatas: candidatura, entrevista, retorno_do_processo, alerta_vaga, outra.\n\n- candidatura: confirmação de inscrição ou candidatura enviada\n- entrevista: avanço de etapa, teste liberado, live, entrevista ou candidatura vista\n- retorno_do_processo: reprovação, encerramento, feedback ou retorno da empresa\n- alerta_vaga: alerta ou recomendação de vagas abertas, sem candidatura enviada\n- outra: qualquer outro assunto (ex.: vaga de estacionamento, promoção, fatura)\n\nResponda somente com a palavra exata, sem explicação.\n\nAssunto: {{ $json.assunto }}\nTrecho: {{ $json.textoCurto }}",
+        "hasOutputParser": false,
+        "needsFallback": false
+      },
+      "id": "k5000000-0000-4000-8000-000000000005",
+      "name": "Classificar (IA só se ambíguo)",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1080,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "model": "qwen3.5:4b",
+        "options": {
+          "temperature": 0,
+          "numPredict": 24,
+          "think": false
+        }
+      },
+      "id": "k5000000-0000-4000-8000-000000000006",
+      "name": "Ollama local (qwen3.5:4b)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
+      "typeVersion": 1,
+      "position": [
+        1080,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "pythonNative",
+        "pythonCode": "# Normalizar resposta IA (Python, Run Once for Each Item)\n# Entrada: item montado pelo node \"Juntar resposta IA\" com respostaIA + campos originais.\n\ndados = _item[\"json\"]\nbruta = str(dados.get(\"respostaIA\") or dados.get(\"text\") or \"\").lower()\n\nclassificacao = \"outra\"\nif \"alerta_vaga\" in bruta:\n    classificacao = \"alerta_vaga\"\nelif \"retorno_do_processo\" in bruta or (\"retorno\" in bruta and \"processo\" in bruta):\n    classificacao = \"retorno_do_processo\"\nelif \"entrevista\" in bruta:\n    classificacao = \"entrevista\"\nelif \"candidatura\" in bruta:\n    classificacao = \"candidatura\"\n\ndados[\"classificacao\"] = classificacao\ndados[\"origem\"] = \"ollama-local\"\ndados[\"motivo\"] = \"classificado por IA local\"\ndados[\"respostaBruta\"] = bruta[:200]\ndados[\"precisaIA\"] = False\ndados[\"podeUsarCache\"] = False\n\n_item[\"json\"] = dados\nreturn _item\n"
+      },
+      "id": "k5000000-0000-4000-8000-000000000007",
+      "name": "Normalizar resposta IA",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "sw-cand",
+                    "leftValue": "={{ $json.classificacao }}",
+                    "rightValue": "candidatura",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "candidatura"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "sw-ent",
+                    "leftValue": "={{ $json.classificacao }}",
+                    "rightValue": "entrevista",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "entrevista"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "sw-ret",
+                    "leftValue": "={{ $json.classificacao }}",
+                    "rightValue": "retorno_do_processo",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "retorno_do_processo"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "sw-alerta",
+                    "leftValue": "={{ $json.classificacao }}",
+                    "rightValue": "alerta_vaga",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "alerta_vaga"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "sw-outra",
+                    "leftValue": "={{ $json.classificacao }}",
+                    "rightValue": "outra",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "outra"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "k5000000-0000-4000-8000-000000000008",
+      "name": "Switch classificação",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        1640,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "k5000000-0000-4000-8000-000000000012",
+      "name": "Alertas de vaga",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1980,
+        220
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "k5000000-0000-4000-8000-000000000013",
+      "name": "Outros e-mails",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1980,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## v4.9 - empresa correta\n\nEmpresa agora vem do remetente, nesta ordem:\n1. mencao explicita no assunto (\"na empresa X\").\n2. nome de exibicao do From (se nao for generico).\n3. dominio do From (provedores como gmail/hotmail sao ignorados).\n4. suffix do assunto, so se nao parecer cargo.\n\nFiltros: cargo (analista, engenheiro, estagio, pleno...),\nruido (urgente, nova data, retorno...) e remetentes genericos\n(RH, suporte, equipe, no-reply, gupy, linkedin, ada.tech).\n\nChave do cache ganhou prefixo v49: linhas antigas nao sao reaproveitadas.\nTodos os nodes de codigo continuam em Python; IA local via Ollama.",
+        "height": 420,
+        "width": 600,
+        "color": 4
+      },
+      "id": "k5000000-0000-4000-8000-000000000014",
+      "name": "Instruções v4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "candidaturas"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Vaga": "={{ $json.vaga || 'Nao informado' }}",
+            "Empresa": "={{ $json.empresa || 'Nao informado' }}",
+            "Assunto": "={{ $json.assunto }}",
+            "Remetente": "={{ $json.remetente }}",
+            "ClassificadoEm": "={{ $now.toISO() }}"
+          },
+          "schema": [
+            {
+              "id": "Vaga",
+              "displayName": "Vaga",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Empresa",
+              "displayName": "Empresa",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Assunto",
+              "displayName": "Assunto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Remetente",
+              "displayName": "Remetente",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ClassificadoEm",
+              "displayName": "ClassificadoEm",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "k5000000-0000-4000-8000-000000000015",
+      "name": "Salvar candidatura",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "entrevistas"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Vaga": "={{ $json.vaga || 'Nao informado' }}",
+            "Empresa": "={{ $json.empresa || 'Nao informado' }}",
+            "Assunto": "={{ $json.assunto }}",
+            "Remetente": "={{ $json.remetente }}",
+            "ClassificadoEm": "={{ $now.toISO() }}"
+          },
+          "schema": [
+            {
+              "id": "Vaga",
+              "displayName": "Vaga",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Empresa",
+              "displayName": "Empresa",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Assunto",
+              "displayName": "Assunto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Remetente",
+              "displayName": "Remetente",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ClassificadoEm",
+              "displayName": "ClassificadoEm",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "k5000000-0000-4000-8000-000000000016",
+      "name": "Salvar entrevista",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "retorno_processo"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Vaga": "={{ $json.vaga || 'Nao informado' }}",
+            "Empresa": "={{ $json.empresa || 'Nao informado' }}",
+            "Assunto": "={{ $json.assunto }}",
+            "Remetente": "={{ $json.remetente }}",
+            "ClassificadoEm": "={{ $now.toISO() }}"
+          },
+          "schema": [
+            {
+              "id": "Vaga",
+              "displayName": "Vaga",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Empresa",
+              "displayName": "Empresa",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Assunto",
+              "displayName": "Assunto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Remetente",
+              "displayName": "Remetente",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ClassificadoEm",
+              "displayName": "ClassificadoEm",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "k5000000-0000-4000-8000-000000000017",
+      "name": "Salvar retorno",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        20
+      ]
+    },
+    {
+      "id": "o5cacheget",
+      "name": "Cache - buscar",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        780,
+        500
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "classificacao_cache"
+        },
+        "returnAll": false,
+        "limit": 1,
+        "orderBy": false,
+        "options": {},
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "Chave",
+              "condition": "eq",
+              "keyValue": "={{ $json.chaveCache }}"
+            }
+          ]
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "o5cacheaply",
+      "name": "Cache - aplicar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        500
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "pythonNative",
+        "pythonCode": "# Cache - aplicar (Python, Run Once for Each Item)\n# Entrada: linha do cache ou item vazio (when alwaysOutputData).\n# Saida: item completo quando ha cache hit; senao apenas podeUsarCache=False.\n\nlinha = _item[\"json\"]\ncls = str(linha.get(\"Classificacao\") or \"\")\nvalidas = [\n    \"candidatura\", \"entrevista\", \"retorno_do_processo\",\n    \"alerta_vaga\", \"outra\",\n]\n\nif cls in validas:\n    _item[\"json\"] = {\n        \"classificacao\": cls,\n        \"assunto\": str(linha.get(\"Assunto\") or \"\"),\n        \"remetente\": str(linha.get(\"Remetente\") or \"\"),\n        \"vaga\": str(linha.get(\"Vaga\") or \"\"),\n        \"empresa\": str(linha.get(\"Empresa\") or \"\"),\n        \"chaveCache\": str(linha.get(\"Chave\") or \"\"),\n        \"origem\": \"cache\",\n        \"precisaIA\": False,\n        \"podeUsarCache\": True,\n    }\nelse:\n    _item[\"json\"] = {\"podeUsarCache\": False}\n\nreturn _item\n"
+      }
+    },
+    {
+      "id": "o5cacheif",
+      "name": "Cache - acertou?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1220,
+        500
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-cache-hit",
+              "leftValue": "={{ String($json.podeUsarCache) }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "o5cachesave",
+      "name": "Cache - salvar",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1660,
+        700
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "classificacao_cache"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Chave": "={{ $json.chaveCache }}",
+            "Classificacao": "={{ $json.classificacao }}",
+            "Vaga": "={{ $json.vaga || '' }}",
+            "Empresa": "={{ $json.empresa || '' }}",
+            "Assunto": "={{ $json.assunto || '' }}",
+            "Remetente": "={{ $json.remetente || '' }}",
+            "CriadoEm": "={{ $now.toISO() }}"
+          },
+          "schema": [
+            {
+              "id": "Chave",
+              "displayName": "Chave",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Classificacao",
+              "displayName": "Classificacao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Vaga",
+              "displayName": "Vaga",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Empresa",
+              "displayName": "Empresa",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Assunto",
+              "displayName": "Assunto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Remetente",
+              "displayName": "Remetente",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "CriadoEm",
+              "displayName": "CriadoEm",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {},
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "Chave",
+              "condition": "eq",
+              "keyValue": "={{ $json.chaveCache }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "o5pass",
+      "name": "Repassar classificacao",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1880,
+        700
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "pythonNative",
+        "pythonCode": "# Repassar classificacao (Python, Run Once for Each Item)\n# O upsert do cache devolve as colunas em PascalCase; converte para minúsculas.\n\ndados = _item[\"json\"]\n\ncls = str(dados.get(\"classificacao\") or dados.get(\"Classificacao\") or \"outra\")\ndados[\"classificacao\"] = cls\ndados[\"assunto\"] = str(dados.get(\"assunto\") or dados.get(\"Assunto\") or \"\")\ndados[\"remetente\"] = str(dados.get(\"remetente\") or dados.get(\"Remetente\") or \"\")\ndados[\"vaga\"] = str(dados.get(\"vaga\") or dados.get(\"Vaga\") or \"\")\ndados[\"empresa\"] = str(dados.get(\"empresa\") or dados.get(\"Empresa\") or \"\")\ndados[\"chaveCache\"] = str(dados.get(\"chaveCache\") or dados.get(\"Chave\") or \"\")\ndados[\"precisaIA\"] = False\n\n_item[\"json\"] = dados\nreturn _item\n"
+      }
+    },
+    {
+      "id": "o5merge",
+      "name": "Juntar IA com original",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1440,
+        700
+      ],
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "numberInputs": 2,
+        "options": {
+          "clashHandling": {
+            "values": {
+              "resolveClash": "preferLast",
+              "mergeMode": "deepMerge",
+              "overrideEmpty": false
+            }
+          },
+          "includeUnpaired": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Gmail - ler 5 e-mails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail - ler 5 e-mails": {
+      "main": [
+        [
+          {
+            "node": "Pré-classificar (sem token)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pré-classificar (sem token)": {
+      "main": [
+        [
+          {
+            "node": "Precisa IA?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Precisa IA?": {
+      "main": [
+        [
+          {
+            "node": "Cache - buscar",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Juntar IA com original",
+            "type": "main",
+            "index": 1
+          }
+        ],
+        [
+          {
+            "node": "Switch classificação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classificar (IA só se ambíguo)": {
+      "main": [
+        [
+          {
+            "node": "Juntar IA com original",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar resposta IA": {
+      "main": [
+        [
+          {
+            "node": "Cache - salvar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch classificação": {
+      "main": [
+        [
+          {
+            "node": "Salvar candidatura",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Salvar entrevista",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Salvar retorno",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alertas de vaga",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Outros e-mails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cache - buscar": {
+      "main": [
+        [
+          {
+            "node": "Cache - aplicar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cache - aplicar": {
+      "main": [
+        [
+          {
+            "node": "Cache - acertou?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cache - acertou?": {
+      "main": [
+        [
+          {
+            "node": "Switch classificação",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Classificar (IA só se ambíguo)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cache - salvar": {
+      "main": [
+        [
+          {
+            "node": "Repassar classificacao",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Repassar classificacao": {
+      "main": [
+        [
+          {
+            "node": "Switch classificação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama local (qwen3.5:4b)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Classificar (IA só se ambíguo)",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Juntar IA com original": {
+      "main": [
+        [
+          {
+            "node": "Normalizar resposta IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {}
+}

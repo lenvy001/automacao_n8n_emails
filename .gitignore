@@ -1,0 +1,43 @@
+# Segredos e configuracao local — NUNCA versionar
+n8n.env
+.env
+.env.*
+postgres-credentials.txt
+*_credentials.txt
+*.key
+*.pem
+*.pfx
+*.kdbx
+
+# Banco de dados e estado do n8n
+.n8n/
+*.sqlite
+*.sqlite3
+database.sqlite
+
+# Logs e dados de execucao (podem conter e-mails)
+logs/
+*.log
+execution*.json
+execucoes*.json
+amostas-teste*.json
+analise*.json
+
+# Credenciais exportadas do n8n
+credencial*.json
+credentials*.json
+*_creds*.json
+
+# Codigo local gerado / terceiros
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+npm-debug.log*
+
+# Arquivos temporarios
+_tmp-*
+*.tmp
+*.bak
+DESKTOP.INI
+Thumbs.db
