@@ -18,10 +18,14 @@ cd automacao_n8n_emails
 # 1) criar o .env a partir do exemplo
 cp .env.example .env
 # (Windows PowerShell: Copy-Item .env.example .env)
-# Edite o .env e PREENCHA os dois campos obrigatorios:
-#   POSTGRES_PASSWORD   -> senha forte, sua escolha
-#   N8N_ENCRYPTION_KEY  -> chave longa e aleatoria (gere uma vez e guarde)
-# O docker-compose nao usa valores padrao: sem os dois, ele nao sobe.
+# Edite o .env e PREENCHA os campos obrigatorios:
+#   POSTGRES_PASSWORD        -> senha forte, sua escolha
+#   N8N_ENCRYPTION_KEY       -> chave longa e aleatoria (gere uma vez e guarde)
+#   N8N_RUNNERS_AUTH_TOKEN   -> qualquer segredo longo e aleatorio
+# O docker-compose nao usa valores padrao: sem os tres, ele nao sobe.
+#
+# Atalho (Windows): gera o .env com senha/chave aleatorias
+#   powershell -ExecutionPolicy Bypass -File scripts\preparar-env.ps1
 
 # 2) subir os serviços
 docker compose up -d
@@ -31,6 +35,24 @@ docker compose exec ollama ollama pull qwen3.5:4b
 ```
 
 Abra http://localhost:5678, crie a conta do n8n e siga o `README.md` (credenciais Gmail/Ollama + Data Tables + importar workflow).
+
+### Conflito de portas
+
+Se você já tem n8n ou Ollama instalados na máquina, mude as portas publicadas no `.env`:
+
+```ini
+N8N_PORT=5679
+WEBHOOK_URL=http://localhost:5679/
+OLLAMA_PORT=11435
+```
+
+Só a porta do host muda; dentro da rede do Docker o n8n continua em `5678` e o Ollama em `11434` (é esse endereço interno que a credencial do Ollama usa: `http://ollama:11434`).
+
+### Requisitos de memória
+
+- `n8n` + `task-runners` + `postgres`: ~1,2 GB.
+- `ollama` com modelo 4B: ~3 GB. Com menos de 6 GB de RAM no total, rode só `n8n`, `task-runners` e `postgres` e use um Ollama fora do Docker ou uma API (Gemini/Groq).
+- Para subir só parte do stack: `docker compose up -d postgres n8n task-runners`.
 
 ## Comandos úteis
 
@@ -45,19 +67,20 @@ docker compose down -v             # parar E APAGAR os dados (cuidado)
 
 ## Sobre os serviços
 
-- **n8n**: porta 5678. Usa Postgres (não SQLite). Python nativo do Code node habilitado.
+- **n8n**: porta 5678. Usa Postgres (não SQLite).
+- **task-runners**: sidecar oficial `n8nio/runners` que executa o código dos Code nodes em **JavaScript e Python**. A imagem do n8n 2.x é "hardened" (Alpine mínimo, sem `apk`/`apt`), então **não dá para instalar Python nela** — sem este sidecar, Code nodes em Python falham com `Python 3 is missing`. A versão do runners precisa ser idêntica à do n8n.
 - **postgres**: banco do n8n. Dados no volume `postgres_data`.
 - **ollama**: LLM local na porta 11434. Modelo salvo no volume `ollama_data`.
   - No workflow, a credencial Ollama deve apontar para `http://ollama:11434` quando o n8n roda no Docker (nome do serviço), e `http://127.0.0.1:11434` quando roda fora do Docker.
 
 ## Deploy em servidor (Render/Railway/Fly.io/VPS)
 
-- Suba o `n8n` + `postgres` (esses dois rodam em qualquer lugar).
+- Suba o `n8n` + `task-runners` + `postgres` (esses três rodam em qualquer lugar, com pouca RAM).
 - Para a IA, escolha:
   - **VPS** (mais simples para Ollama): instale Docker e use o mesmo `docker-compose.yml`.
   - **PaaS sem GPU**: troque o node Ollama por um provedor de API (Gemini, Groq, OpenAI) e configure a credencial — aí você não precisa do serviço `ollama`.
 - Defina `N8N_HOST`, `N8N_PROTOCOL=https` e `WEBHOOK_URL` com o domínio público.
-- **Nunca** exponha `N8N_ENCRYPTION_KEY` nem o `.env`.
+- **Nunca** exponha `N8N_ENCRYPTION_KEY`, `N8N_RUNNERS_AUTH_TOKEN` nem o `.env`.
 
 ## Importar o workflow no n8n em Docker
 

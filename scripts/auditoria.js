@@ -37,7 +37,7 @@ for (const f of arquivos) {
   // Arquivos de exemplo devem manter os campos sensiveis vazios.
   if (f === '.env.example') {
     for (const linha of txt.split(/\r?\n/)) {
-      const m = linha.match(/^(POSTGRES_PASSWORD|N8N_ENCRYPTION_KEY|PGPASSWORD)=(.*)$/i);
+      const m = linha.match(/^(POSTGRES_PASSWORD|N8N_ENCRYPTION_KEY|N8N_RUNNERS_AUTH_TOKEN|PGPASSWORD)=(.*)$/i);
       if (m && m[2].trim() !== '') {
         console.log('PROBLEMA: ' + m[1] + ' preenchido em .env.example');
         problemas++;

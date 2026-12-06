@@ -17,10 +17,12 @@ function Novo-Segredo([int]$n) {
 
 $senha = Novo-Segredo 32
 $chave = Novo-Segredo 48
+$token = Novo-Segredo 40
 
 $linhas = Get-Content $exemplo | ForEach-Object {
   if ($_ -match '^POSTGRES_PASSWORD=\s*$') { "POSTGRES_PASSWORD=$senha" }
   elseif ($_ -match '^N8N_ENCRYPTION_KEY=\s*$') { "N8N_ENCRYPTION_KEY=$chave" }
+  elseif ($_ -match '^N8N_RUNNERS_AUTH_TOKEN=\s*$') { "N8N_RUNNERS_AUTH_TOKEN=$token" }
   else { $_ }
 }
 

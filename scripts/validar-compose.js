@@ -21,7 +21,7 @@ const doc = yaml.parse(fs.readFileSync(arquivo, 'utf8'));
 
 const falhas = [];
 if (!doc.services || typeof doc.services !== 'object') falhas.push('sem services');
-for (const nome of ['postgres', 'n8n', 'ollama']) {
+for (const nome of ['postgres', 'n8n', 'task-runners', 'ollama']) {
   if (!doc.services[nome]) falhas.push('servico ausente: ' + nome);
 }
 const n8n = doc.services.n8n || {};
@@ -32,6 +32,26 @@ if (!env.N8N_ENCRYPTION_KEY || !/\$\{N8N_ENCRYPTION_KEY:\?/.test(String(env.N8N_
 }
 if (!env.DB_POSTGRESDB_PASSWORD || !/\$\{POSTGRES_PASSWORD:\?/.test(String(env.DB_POSTGRESDB_PASSWORD))) {
   falhas.push('senha do banco sem obrigatoriedade');
+}
+if (env.N8N_RUNNERS_MODE !== 'external') falhas.push('N8N_RUNNERS_MODE deve ser external');
+if (!/\$\{N8N_RUNNERS_AUTH_TOKEN:\?/.test(String(env.N8N_RUNNERS_AUTH_TOKEN))) {
+  falhas.push('N8N_RUNNERS_AUTH_TOKEN sem obrigatoriedade');
+}
+if (env.N8N_RUNNERS_BROKER_LISTEN_ADDRESS !== '0.0.0.0') {
+  falhas.push('broker do runner precisa escutar em 0.0.0.0');
+}
+const runners = doc.services['task-runners'] || {};
+const runnersEnv = runners.environment || {};
+if (!/\$\{N8N_RUNNERS_AUTH_TOKEN:\?/.test(String(runnersEnv.N8N_RUNNERS_AUTH_TOKEN))) {
+  falhas.push('runner sem token obrigatorio');
+}
+if (String(runnersEnv.N8N_RUNNERS_TASK_BROKER_URI || '') !== 'http://n8n:5679') {
+  falhas.push('runner apontando para broker errado');
+}
+const versaoN8n = String(n8n.image || '');
+const versaoRunners = String(runners.image || '');
+if (versaoN8n.split(':')[1] !== versaoRunners.split(':')[1]) {
+  falhas.push('versao do runners diferente da do n8n');
 }
 const pg = doc.services.postgres || {};
 const pgEnv = pg.environment || {};
@@ -46,4 +66,4 @@ if (falhas.length) {
   process.exit(1);
 }
 console.log('OK compose valido | servicos: ' + Object.keys(doc.services).join(', ') +
-  ' | sem senha/chave padrao');
+  ' | runners em modo external | sem senha/chave padrao');

@@ -42,6 +42,7 @@ Manual Trigger
 - Data Tables nativas (SQLite serve para desenvolvimento; use Postgres em produção).
 
 > Quer rodar com Docker (sem instalar n8n/Postgres/Ollama na máquina)? Veja [`docs/deploy-docker.md`](docs/deploy-docker.md).
+> O compose sobe 4 containers: `n8n`, `task-runners` (executa o Python dos Code nodes), `postgres` e `ollama`.
 
 ## Data Tables necessárias
 
