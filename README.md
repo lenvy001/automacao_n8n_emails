@@ -83,6 +83,7 @@ Plano completo: [`docs/teste.md`](docs/teste.md).
 - O `.gitignore` bloqueia segredos, logs, banco SQLite, execuções e amostas de e-mail.
 - Se algum segredo já tiver sido commitado em algum momento, **rotacione-o** — remover do histórico não basta.
 - Para gerar uma versão publicável de outro workflow: `node scripts/sanitizar-workflow.js origem.json destino.json`.
+- O que é (e o que não é) compartilhado, e como começar com as tabelas vazias: [`docs/dados-e-privacidade.md`](docs/dados-e-privacidade.md).
 
 ## Limitações conhecidas
 
