@@ -41,6 +41,8 @@ Manual Trigger
 - Ollama local com o modelo: `ollama pull qwen3.5:4b`.
 - Data Tables nativas (SQLite serve para desenvolvimento; use Postgres em produção).
 
+> Quer rodar com Docker (sem instalar n8n/Postgres/Ollama na máquina)? Veja [`docs/deploy-docker.md`](docs/deploy-docker.md).
+
 ## Data Tables necessárias
 
 Crie pelo menu **Data Tables** do n8n:

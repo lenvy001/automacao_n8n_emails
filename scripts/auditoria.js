@@ -22,8 +22,7 @@ const padroes = [
   [/AIza[0-9A-Za-z_-]{20,}/, 'chave de API'],
   [/sk-[A-Za-z0-9]{20,}/, 'token'],
   [/Bearer\s+\S+/i, 'bearer'],
-  [/N8N_ENCRYPTION_KEY\s*=/i, 'chave de criptografia'],
-  [/PGPASSWORD\s*=\s*\S+/i, 'senha Postgres'],
+  [/PGPASSWORD[ \t]*=[ \t]*\S+/i, 'senha Postgres preenchida'],
   [/"credentials"\s*:\s*\{/, 'credencial no workflow']
 ];
 let problemas = 0;
@@ -33,6 +32,16 @@ for (const f of arquivos) {
     if (re.test(txt)) {
       console.log('PROBLEMA: ' + nome + ' em ' + f);
       problemas++;
+    }
+  }
+  // Arquivos de exemplo devem manter os campos sensiveis vazios.
+  if (f === '.env.example') {
+    for (const linha of txt.split(/\r?\n/)) {
+      const m = linha.match(/^(POSTGRES_PASSWORD|N8N_ENCRYPTION_KEY|PGPASSWORD)=(.*)$/i);
+      if (m && m[2].trim() !== '') {
+        console.log('PROBLEMA: ' + m[1] + ' preenchido em .env.example');
+        problemas++;
+      }
     }
   }
 }

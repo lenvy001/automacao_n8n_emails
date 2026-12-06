@@ -2,6 +2,7 @@
 n8n.env
 .env
 .env.*
+!.env.example
 postgres-credentials.txt
 *_credentials.txt
 *.key
