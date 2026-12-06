@@ -58,6 +58,22 @@ const pgEnv = pg.environment || {};
 if (!/\$\{POSTGRES_PASSWORD:\?/.test(String(pgEnv.POSTGRES_PASSWORD))) {
   falhas.push('POSTGRES_PASSWORD sem obrigatoriedade');
 }
+// A porta publicada deve usar N8N_HOST_PORT: N8N_PORT e lida pelo n8n como
+// porta interna e pode ser sobrescrita por variavel de ambiente do sistema.
+const portas = n8n.ports || [];
+if (!portas.some((p) => /\$\{N8N_HOST_PORT:-/.test(String(p)) && /:5678$/.test(String(p)))) {
+  falhas.push('porta do host deve ser ${N8N_HOST_PORT:-...}:5678');
+}
+if (portas.some((p) => /\$\{N8N_PORT/.test(String(p)))) {
+  falhas.push('nao use ${N8N_PORT} para publicar porta (colide com a porta interna)');
+}
+if (String(env.N8N_PORT) !== '5678') falhas.push('N8N_PORT interno deve ser 5678');
+const exemplo = path.join(__dirname, '..', '.env.example');
+if (fs.existsSync(exemplo)) {
+  const txtEx = fs.readFileSync(exemplo, 'utf8');
+  if (!/^N8N_HOST_PORT=/m.test(txtEx)) falhas.push('.env.example sem N8N_HOST_PORT');
+  if (/^N8N_PORT=/m.test(txtEx)) falhas.push('.env.example com N8N_PORT (use N8N_HOST_PORT)');
+}
 const txt = fs.readFileSync(arquivo, 'utf8');
 if (/troque_|changeme|password123/i.test(txt)) falhas.push('valor padrao inseguro no compose');
 

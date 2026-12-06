@@ -19,7 +19,10 @@ services:
     image: n8nio/n8n:2.48.7
     restart: unless-stopped
     ports:
-      - "${N8N_PORT:-5678}:5678"
+      # N8N_HOST_PORT = porta do SEU computador. Nao use N8N_PORT aqui: o n8n
+      # le N8N_PORT como a porta interna dele, e uma variavel de ambiente do
+      # sistema chamada N8N_PORT teria prioridade sobre o .env.
+      - "${N8N_HOST_PORT:-5678}:5678"
     environment:
       DB_TYPE: postgresdb
       DB_POSTGRESDB_HOST: postgres

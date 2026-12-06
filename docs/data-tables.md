@@ -1,5 +1,11 @@
 # Data Tables
 
+## Criar automaticamente
+
+Importe `workflows/0-preparar-data-tables.json` e clique em **Execute workflow**. Ele cria as 4 tabelas abaixo usando `Reuse Existing Tables` (idempotente: se já existe, reaproveita).
+
+> Precisa ser executado pela interface do n8n. Via `n8n execute` no CLI os nodes de Data Table falham com `module is disabled`, porque o módulo só é carregado na instância em execução.
+
 ## Tabelas de destino
 
 Crie três tabelas com as mesmas colunas (tipo `string`):

@@ -1,0 +1,260 @@
+{
+  "name": "PREPARAR - criar Data Tables",
+  "nodes": [
+    {
+      "parameters": {
+        "width": 460,
+        "height": 240,
+        "color": 5,
+        "content": "## Preparar instancia\n\nCria as 4 Data Tables usadas pelo workflow principal.\n\n- Pode rodar quantas vezes quiser: se a tabela ja existe, ela e reaproveitada (`Reuse Existing Tables`).\n- Rode **antes** de importar/executar `gmail-classificar-hibrido-python-v4.9.json`.\n- Nao cria linhas nem credenciais."
+      },
+      "id": "tabelas-sticky",
+      "name": "O que faz",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -40
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "tabelas-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        360,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "candidaturas",
+        "columns": {
+          "column": [
+            {
+              "name": "Vaga",
+              "type": "string"
+            },
+            {
+              "name": "Empresa",
+              "type": "string"
+            },
+            {
+              "name": "Assunto",
+              "type": "string"
+            },
+            {
+              "name": "Remetente",
+              "type": "string"
+            },
+            {
+              "name": "ClassificadoEm",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "tab-0",
+      "name": "Criar candidaturas",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        560,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "entrevistas",
+        "columns": {
+          "column": [
+            {
+              "name": "Vaga",
+              "type": "string"
+            },
+            {
+              "name": "Empresa",
+              "type": "string"
+            },
+            {
+              "name": "Assunto",
+              "type": "string"
+            },
+            {
+              "name": "Remetente",
+              "type": "string"
+            },
+            {
+              "name": "ClassificadoEm",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "tab-1",
+      "name": "Criar entrevistas",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        800,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "retorno_processo",
+        "columns": {
+          "column": [
+            {
+              "name": "Vaga",
+              "type": "string"
+            },
+            {
+              "name": "Empresa",
+              "type": "string"
+            },
+            {
+              "name": "Assunto",
+              "type": "string"
+            },
+            {
+              "name": "Remetente",
+              "type": "string"
+            },
+            {
+              "name": "ClassificadoEm",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "tab-2",
+      "name": "Criar retorno_processo",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1040,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "classificacao_cache",
+        "columns": {
+          "column": [
+            {
+              "name": "Chave",
+              "type": "string"
+            },
+            {
+              "name": "Classificacao",
+              "type": "string"
+            },
+            {
+              "name": "Vaga",
+              "type": "string"
+            },
+            {
+              "name": "Empresa",
+              "type": "string"
+            },
+            {
+              "name": "Assunto",
+              "type": "string"
+            },
+            {
+              "name": "Remetente",
+              "type": "string"
+            },
+            {
+              "name": "CriadoEm",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "tab-3",
+      "name": "Criar classificacao_cache",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1280,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Criar candidaturas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Criar candidaturas": {
+      "main": [
+        [
+          {
+            "node": "Criar entrevistas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Criar entrevistas": {
+      "main": [
+        [
+          {
+            "node": "Criar retorno_processo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Criar retorno_processo": {
+      "main": [
+        [
+          {
+            "node": "Criar classificacao_cache",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}

@@ -34,6 +34,21 @@ Manual Trigger
                       → Switch classificação
 ```
 
+## Teste em 1 minuto (sem credenciais)
+
+Se você só quer ver a lógica funcionando — **sem Gmail, sem Ollama, sem Data Tables**:
+
+```bash
+docker compose up -d
+sh scripts/iniciar.sh        # Linux/Mac  (Windows: scripts\iniciar.ps1)
+```
+
+1. Abra `http://localhost:5678`, crie a conta de dono.
+2. **Workflows → Import from File** e escolha `workflows/demo-sem-credenciais.json`.
+3. Clique em **Execute workflow**.
+
+O demo cria 8 e-mails fictícios, roda o mesmo pré-classificador em Python e mostra a classificação no node **Resumo**. Um dos e-mails é ambíguo de propósito (`precisaIA: true`): no fluxo completo ele iria para o Ollama.
+
 ## Requisitos
 
 - n8n self-hosted com **Code node em Python nativo** (task runner Python) habilitado.
@@ -59,15 +74,17 @@ Em `classificacao_cache`, crie um **índice único** na coluna `Chave`. A chave 
 
 Detalhes: [`docs/data-tables.md`](docs/data-tables.md).
 
-## Instalação
+## Instalação (fluxo completo)
 
-1. No n8n: **Workflows → Import from File** e selecione `workflows/gmail-classificar-hibrido-python-v4.9.json`.
+1. Importe `workflows/0-preparar-data-tables.json` e clique em **Execute workflow**.
+   - Cria as 4 Data Tables abaixo. É idempotente: se a tabela já existe, é reaproveitada.
+2. Importe `workflows/gmail-classificar-hibrido-python-v4.9.json`.
    - Ou via CLI: `n8n import:workflow --input=workflows/gmail-classificar-hibrido-python-v4.9.json`
-2. Selecione as credenciais: **Gmail OAuth2** e **Ollama API**.
-   - Ollama: base URL `http://127.0.0.1:11434`, sem API key. Use `127.0.0.1`, não `localhost`, para evitar IPv6 `::1`.
-3. Crie as Data Tables acima.
-4. Confira os nomes das tabelas nos nodes `Salvar candidatura`, `Salvar entrevista`, `Salvar retorno`, `Cache - buscar` e `Cache - salvar`.
-5. Execute manualmente. O workflow importado vem com `active: false`.
+3. Selecione as credenciais: **Gmail OAuth2** e **Ollama API**.
+   - Ollama: base URL `http://127.0.0.1:11434`, sem API key. Use `127.0.0.1`, não `localhost`, para evitar IPv6 `::1`. No Docker, use `http://ollama:11434`.
+4. Em `classificacao_cache`, crie um **índice único** na coluna `Chave` (evita duplicata no upsert).
+5. Confira os nomes das tabelas nos nodes `Salvar candidatura`, `Salvar entrevista`, `Salvar retorno`, `Cache - buscar` e `Cache - salvar`.
+6. Execute manualmente. O workflow importado vem com `active: false`.
 
 ## Teste
 

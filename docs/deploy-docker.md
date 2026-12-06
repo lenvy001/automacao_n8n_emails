@@ -11,6 +11,32 @@ Este projeto é um **workflow do n8n** (não um site estático). Para outras pes
 
 Pré-requisito: [Docker Desktop](https://www.docker.com/products/docker-desktop/) instalado e rodando.
 
+### Um comando (recomendado)
+
+```bash
+git clone https://github.com/lenvy001/automacao_n8n_emails.git
+cd automacao_n8n_emails
+
+# Windows (PowerShell)
+powershell -ExecutionPolicy Bypass -File scripts\iniciar.ps1
+
+# Linux / macOS
+sh scripts/iniciar.sh
+```
+
+O script cria o `.env` com senha e chaves aleatórias (se ainda não existir), sobe `postgres`, `n8n` e `task-runners`, espera o `healthz` e mostra a URL.
+Para incluir a IA local: `-ComIA` (Windows) ou `--com-ia` (Linux/Mac) — sobe o Ollama e baixa o `qwen3.5:4b`.
+
+Depois abra `http://localhost:5678`, crie a conta de dono e:
+
+1. Importe `workflows/demo-sem-credenciais.json` → **Execute workflow** (funciona sem nada).
+2. Importe `workflows/0-preparar-data-tables.json` → **Execute workflow** (cria as 4 Data Tables).
+3. Importe o workflow principal e configure Gmail/Ollama.
+
+> O workflow `0-preparar-data-tables.json` precisa ser executado **pela interface**. Os nodes de Data Table dependem de um módulo que só existe na instância em execução — via `n8n execute` no CLI eles falham com `module is disabled`.
+
+### Passo a passo manual (equivalente)
+
 ```bash
 git clone https://github.com/lenvy001/automacao_n8n_emails.git
 cd automacao_n8n_emails
@@ -24,13 +50,14 @@ cp .env.example .env
 #   N8N_RUNNERS_AUTH_TOKEN   -> qualquer segredo longo e aleatorio
 # O docker-compose nao usa valores padrao: sem os tres, ele nao sobe.
 #
-# Atalho (Windows): gera o .env com senha/chave aleatorias
-#   powershell -ExecutionPolicy Bypass -File scripts\preparar-env.ps1
+# Atalho: gera o .env com senha/chaves aleatorias
+#   Windows: powershell -ExecutionPolicy Bypass -File scripts\preparar-env.ps1
+#   Linux/Mac: sh scripts/preparar-env.sh
 
 # 2) subir os serviços
 docker compose up -d
 
-# 3) baixar o modelo do Ollama (primeira vez)
+# 3) baixar o modelo do Ollama (primeira vez, opcional)
 docker compose exec ollama ollama pull qwen3.5:4b
 ```
 
@@ -41,10 +68,12 @@ Abra http://localhost:5678, crie a conta do n8n e siga o `README.md` (credenciai
 Se você já tem n8n ou Ollama instalados na máquina, mude as portas publicadas no `.env`:
 
 ```ini
-N8N_PORT=5679
+N8N_HOST_PORT=5679
 WEBHOOK_URL=http://localhost:5679/
 OLLAMA_PORT=11435
 ```
+
+`N8N_HOST_PORT` é só a porta do seu computador. **Não** use `N8N_PORT` para isso: o n8n lê `N8N_PORT` como a porta interna dele, e uma variável de ambiente do Windows com esse nome teria prioridade sobre o `.env`.
 
 Só a porta do host muda; dentro da rede do Docker o n8n continua em `5678` e o Ollama em `11434` (é esse endereço interno que a credencial do Ollama usa: `http://ollama:11434`).
 
