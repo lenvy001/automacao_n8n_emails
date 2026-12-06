@@ -76,6 +76,8 @@ Detalhes: [`docs/data-tables.md`](docs/data-tables.md).
 
 ## Instalação (fluxo completo)
 
+Guia detalhado, com a credencial do Gmail passo a passo: [`docs/usar-completo.md`](docs/usar-completo.md).
+
 1. Importe `workflows/0-preparar-data-tables.json` e clique em **Execute workflow**.
    - Cria as 4 Data Tables abaixo. É idempotente: se a tabela já existe, é reaproveitada.
 2. Importe `workflows/gmail-classificar-hibrido-python-v4.9.json`.
