@@ -1,4 +1,4 @@
-# Sobe o n8n + Postgres + task runners em um comando (Windows).
+# Sobe o n8n + task runners em um comando (Windows). Banco: SQLite no volume n8n_data.
 # Uso:
 #   powershell -ExecutionPolicy Bypass -File scripts\iniciar.ps1
 [CmdletBinding()]
@@ -29,7 +29,7 @@ if (-not (Test-Path (Join-Path $raiz '.env'))) {
 # pouco obvia: avise antes de tentar subir.
 $envTxt = Get-Content (Join-Path $raiz '.env') -Raw
 $faltando = @()
-foreach ($chave in 'POSTGRES_PASSWORD', 'N8N_ENCRYPTION_KEY', 'N8N_RUNNERS_AUTH_TOKEN') {
+foreach ($chave in 'N8N_ENCRYPTION_KEY', 'N8N_RUNNERS_AUTH_TOKEN') {
   if ($envTxt -notmatch "(?m)^$chave=\S+") { $faltando += $chave }
 }
 if ($faltando.Count -gt 0) {
@@ -43,8 +43,8 @@ $porta = 5678
 $linha = Select-String -Path (Join-Path $raiz '.env') -Pattern '^N8N_HOST_PORT=(.+)$' -ErrorAction SilentlyContinue
 if ($linha) { $porta = $linha.Matches[0].Groups[1].Value.Trim() }
 
-Write-Host "==> subindo postgres, n8n e task-runners"
-$saidaDocker = docker compose up -d postgres n8n task-runners 2>&1
+Write-Host "==> subindo n8n e task-runners (banco SQLite no volume n8n_data)"
+$saidaDocker = docker compose up -d 2>&1
 $saidaDocker | ForEach-Object { Write-Host $_ }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

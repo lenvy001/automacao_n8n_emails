@@ -19,11 +19,11 @@ Os workflows exportados têm `pinData: {}`, **zero credenciais** e nenhuma linha
 
 **Não.**
 
-- O `docker compose up` cria um Postgres **vazio** (volume novo).
+- O `docker compose up` cria um banco SQLite **vazio** (volume `n8n_data` novo).
 - As Data Tables são criadas na instância de cada um, também vazias.
 - O workflow importado não carrega registros.
 
-Os seus dados ficam apenas no **seu** Postgres local (`127.0.0.1:5432`), que não é enviado a lugar nenhum.
+Os seus dados ficam apenas no **seu** arquivo `database.sqlite`, dentro do volume Docker local — que não é enviado a lugar nenhum.
 
 ## Se for publicar uma instância na internet
 
@@ -35,22 +35,30 @@ Os seus dados ficam apenas no **seu** Postgres local (`127.0.0.1:5432`), que nã
 
 ## Limpar uma instância antes de demonstrar
 
-Pela interface, abra cada Data Table e remova as linhas. Via SQL (Postgres), com cuidado — isso é **destrutivo e permanente**:
+Pela interface, abra cada Data Table e remova as linhas — é o caminho recomendado e não exige parar nada.
+
+Se precisar de SQL, o banco é SQLite dentro do volume `n8n_data`. Pare o n8n e trabalhe numa cópia:
+
+```bash
+docker compose stop n8n
+docker run --rm -v automacao_n8n_emails_n8n_data:/dados -v "$PWD":/backup alpine \
+  cp /dados/database.sqlite /backup/database.sqlite
+```
 
 ```sql
 -- confira os nomes fisicos antes (as tabelas de usuario tem sufixo)
-SELECT id, name FROM data_table;
+SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'data_table_user_%';
 
 -- exemplo: limpar apenas o cache (permite reprocessar e-mails)
-TRUNCATE TABLE "data_table_user_<id-do-cache>";
+DELETE FROM data_table_user_<id-do-cache>;
 
 -- exemplo: limpar as tres tabelas de resultados
-TRUNCATE TABLE "data_table_user_<id-candidaturas>";
-TRUNCATE TABLE "data_table_user_<id-entrevistas>";
-TRUNCATE TABLE "data_table_user_<id-retorno_processo>";
+DELETE FROM data_table_user_<id-candidaturas>;
+DELETE FROM data_table_user_<id-entrevistas>;
+DELETE FROM data_table_user_<id-retorno_processo>;
 ```
 
-Os IDs acima variam por instância: consulte `data_table` e use os correspondentes. **Nunca** rode `TRUNCATE` sem conferir.
+Os nomes acima variam por instância: consulte `sqlite_master` e use os correspondentes. **Nunca** rode `DELETE` sem backup e sem conferir.
 
 ## Docker: começar 100% do zero
 

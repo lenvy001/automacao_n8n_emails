@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Sobe o n8n + Postgres + task runners em um comando.
+# Sobe o n8n + task runners em um comando. Banco: SQLite dentro do volume n8n_data.
 # Uso: sh scripts/iniciar.sh
 set -e
 
@@ -14,7 +14,7 @@ fi
 # .env copiado do .env.example sem preencher derruba o compose com uma mensagem
 # pouco obvia: avise antes de tentar subir.
 faltando=""
-for chave in POSTGRES_PASSWORD N8N_ENCRYPTION_KEY N8N_RUNNERS_AUTH_TOKEN; do
+for chave in N8N_ENCRYPTION_KEY N8N_RUNNERS_AUTH_TOKEN; do
   grep -qE "^${chave}=..*" .env || faltando="$faltando $chave"
 done
 if [ -n "$faltando" ]; then
@@ -27,8 +27,8 @@ fi
 porta=$(grep -E '^N8N_HOST_PORT=' .env | cut -d= -f2)
 porta=${porta:-5678}
 
-echo "==> subindo postgres, n8n e task-runners"
-docker compose up -d postgres n8n task-runners
+echo "==> subindo n8n e task-runners (banco SQLite no volume n8n_data)"
+docker compose up -d
 
 echo "==> esperando o n8n responder em http://localhost:$porta"
 i=0

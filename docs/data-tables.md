@@ -48,10 +48,15 @@ Configuração dos nodes:
 
 O `id` da mensagem é imutável e único: dois e-mails com o mesmo assunto e remetente (muito comum em "Recebemos sua candidatura") continuam sendo registros diferentes. Nas versões anteriores a chave era um hash de `assunto|remetente`, o que colapsava mensagens distintas e fazia a segunda herdar a classificação da primeira.
 
+## Onde as tabelas ficam
+
+As Data Tables são armazenadas **no banco do próprio n8n** — aqui, o arquivo SQLite dentro do volume `n8n_data` (`/home/node/.n8n/database.sqlite`). Não existe banco separado para configurar.
+
 ## Limpar ou recriar
 
-- `docker compose down -v` apaga volumes (banco do n8n **e** as tabelas) — destrutivo.
-- Para limpar só as linhas, abra cada Data Table na interface e remova os registros, ou use SQL no Postgres com cuidado (veja [`dados-e-privacidade.md`](dados-e-privacidade.md)).
+- `docker compose down -v` apaga o volume (banco do n8n **e** as tabelas) — destrutivo.
+- Para limpar só as linhas, abra cada Data Table na interface e remova os registros (`Data tables` → três pontos → delete/limpar). É o caminho seguro.
 - Quer **reprocessar** um e-mail? Apague a linha dele em `classificacao_cache`. Enquanto a `Chave` existir, o workflow ignora o e-mail.
+- Se precisar mexer no arquivo direto (só com o n8n parado e com backup): `docker compose stop n8n`, copie o volume e use `sqlite3 database.sqlite`. As tabelas de usuário aparecem como `data_table_user_<id>`; confira com `SELECT name FROM sqlite_master WHERE type='table';` antes de qualquer `DELETE`.
 
 > O módulo Data Tables não cria índice único pela interface. A garantia de uma linha por e-mail vem do `upsert` por `Chave` — evite rodar duas execuções simultâneas sobre o mesmo e-mail.

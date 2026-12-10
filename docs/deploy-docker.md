@@ -5,7 +5,9 @@ Este projeto é um **workflow do n8n** (não um site estático). Para outras pes
 1. **Repositório (recomendado)** — clonam e sobem com Docker.
 2. **n8n em um servidor** (Render, Railway, Fly.io, VPS) — importam o workflow lá.
 
-> O v4.10 usa **OpenAI** (`gpt-4o-mini`) como único modelo. Não há serviço de LLM local no compose: a chave fica na credencial **OpenAI API** dentro do n8n (criptografada pela `N8N_ENCRYPTION_KEY`), nunca no `.env` ou no git.
+> O v4.10 usa **OpenAI** (`gpt-4o-mini`) como único modelo. Não há LLM local: a chave fica na credencial **OpenAI API** dentro do n8n (criptografada pela `N8N_ENCRYPTION_KEY`), nunca no `.env` ou no git.
+>
+> O banco é **SQLite**, o padrão do n8n self-hosted: um arquivo dentro do volume `n8n_data`. Não existe container de banco, senha de banco nem `healthcheck` de Postgres para dar errado.
 
 ## Rodar localmente com Docker
 
@@ -24,7 +26,7 @@ powershell -ExecutionPolicy Bypass -File scripts\iniciar.ps1
 sh scripts/iniciar.sh
 ```
 
-O script cria o `.env` com senha e chaves aleatórias (se ainda não existir), sobe `postgres`, `n8n` e `task-runners`, espera o `healthz` e mostra a URL.
+O script cria o `.env` com as chaves aleatórias (se ainda não existir), sobe `n8n` + `task-runners`, espera o `healthz` e mostra a URL.
 
 Depois abra `http://localhost:5678`, crie a conta de dono e:
 
@@ -44,12 +46,11 @@ cd automacao_n8n_emails
 cp .env.example .env
 # (Windows PowerShell: Copy-Item .env.example .env)
 # Edite o .env e PREENCHA os campos obrigatorios:
-#   POSTGRES_PASSWORD        -> senha forte, sua escolha
 #   N8N_ENCRYPTION_KEY       -> chave longa e aleatoria (gere uma vez e guarde)
 #   N8N_RUNNERS_AUTH_TOKEN   -> qualquer segredo longo e aleatorio
-# O docker-compose nao usa valores padrao: sem os tres, ele nao sobe.
+# O docker-compose nao usa valores padrao: sem os dois, ele nao sobe.
 #
-# Atalho: gera o .env com senha/chaves aleatorias
+# Atalho: gera o .env com chaves aleatorias
 #   Windows: powershell -ExecutionPolicy Bypass -File scripts\preparar-env.ps1
 #   Linux/Mac: sh scripts/preparar-env.sh
 
@@ -74,27 +75,54 @@ Dentro da rede do Docker o n8n continua em `5678`.
 
 ### Requisitos de memória
 
-- `n8n` + `task-runners` + `postgres`: ~1,2 GB. Sem modelo local, não há consumo extra de RAM.
+- `n8n` + `task-runners`: ~700 MB. Sem container de banco e sem modelo local.
 - A IA roda na OpenAI (API), então não há download de modelo nem uso de disco para pesos.
 
-### Se o banco (ou o n8n) não subir
+### Se o n8n não subir
 
 | Sintoma | Causa | Correção |
 | --- | --- | --- |
-| `error while interpolating services.n8n.environment ... defina POSTGRES_PASSWORD no .env` | não existe `.env` (ou falta um dos obrigatórios) | rode `scripts/iniciar` — ele gera o `.env`; se você copiou do `.env.example`, preencha os 3 segredos |
-| `password authentication failed for user "n8n"` no log do n8n | o volume `postgres_data` foi criado com outra senha (você regerou o `.env` depois) | `docker compose down -v` e suba de novo — **isso apaga o banco** |
+| `error while interpolating services.n8n.environment ... defina N8N_ENCRYPTION_KEY no .env` | não existe `.env` (ou falta uma das chaves) | rode `scripts/iniciar` — ele gera o `.env`; se você copiou do `.env.example`, preencha as 2 chaves |
 | `Bind for 0.0.0.0:5678 failed: port is already allocated` | porta ocupada (outro n8n, ou uma variável `N8N_PORT` no sistema) | troque `N8N_HOST_PORT` no `.env` e ajuste `WEBHOOK_URL` |
-| n8n em `Restarting` sem parar | Postgres não ficou `healthy` | `docker compose logs postgres` e `docker compose ps` |
-| `password authentication failed` mas o `.env` está certo | `.env` com CRLF/espaço no fim, ou aspas no valor | deixe `CHAVE=valor` sem espaços e sem aspas |
-| `ECONNREFUSED` para `postgres:5432` na primeira subida | Postgres ainda inicializando | espere o `healthcheck` (o `iniciar` já aguarda até 3 min) |
+| n8n em `Restarting` sem parar | chave/volume corrompido ou versão incompatível | `docker compose logs -f n8n` |
+| `Python 3 is missing` ao rodar um Code node | `task-runners` não subiu | `docker compose ps` → precisa mostrar `task-runners` Up; versão igual à do n8n |
+| `SQLITE_READONLY` / `unable to open database file` | volume `n8n_data` com dono/permissão errada | `docker compose down` e recriar o volume; em Linux, evite montar host path no lugar do volume |
 
 ```bash
-docker compose ps                      # quem está de pé
-docker compose logs postgres           # erros de senha/volume
-docker compose down -v && docker compose up -d   # recomeçar do zero (APAGA dados)
+docker compose ps                       # quem está de pé
+docker compose logs -f n8n              # log do n8n
+docker compose down && docker compose up -d   # reiniciar (mantém os dados)
+docker compose down -v                  # APAGA o volume (banco, credenciais, tabelas)
 ```
 
-> **n8n instalado fora do Docker** (npm/serviço no Windows, por exemplo): se o `n8n.env` tem `DB_TYPE=postgresdb`, o n8n **não inicia** com o Postgres parado — ele não cai para SQLite. Suba o banco antes (`start-postgres.cmd` no caso da instalação local deste projeto) ou volte para `DB_TYPE=sqlite` com um `.n8n` novo.
+> **n8n instalado fora do Docker** (npm/serviço no Windows, por exemplo): aqui também o mais simples é SQLite. Se o `n8n.env` tiver `DB_TYPE=postgresdb`, o n8n **não inicia** com o Postgres parado — ele não cai para SQLite sozinho. Troque para `DB_TYPE=sqlite` ou suba o banco antes.
+
+## Onde ficam os dados
+
+Tudo num único volume Docker, `n8n_data` → `/home/node/.n8n`:
+
+| Arquivo | Conteúdo |
+| --- | --- |
+| `database.sqlite` | workflows, credenciais criptografadas, execuções **e Data Tables** |
+| `config` | configuração da instância |
+
+Backup = copiar o volume com o n8n parado (o SQLite tem arquivos `-wal`/`-shm`, copiar com ele rodando pode gerar arquivo inconsistente):
+
+```bash
+docker compose stop n8n
+docker run --rm -v automacao_n8n_emails_n8n_data:/dados -v "$PWD":/backup alpine \
+  tar czf /backup/n8n-backup.tar.gz -C /dados .
+docker compose start n8n
+```
+
+Alternativa oficial (workflows + credenciais + entidades):
+
+```bash
+docker compose exec n8n n8n export:workflow --backup --output=/home/node/.n8n/backup/
+docker compose exec n8n n8n export:entities --outputDir=/home/node/.n8n/backup/
+```
+
+> O nome do volume começa com o nome da pasta (aqui `automacao_n8n_emails_n8n_data`). Confirme com `docker volume ls`.
 
 ## Comandos úteis
 
@@ -108,20 +136,20 @@ docker compose down -v             # parar E APAGAR os dados (cuidado)
 
 ## Sobre os serviços
 
-- **n8n**: porta 5678. Usa Postgres (não SQLite).
+- **n8n**: porta 5678. Banco SQLite no volume `n8n_data`.
 - **task-runners**: sidecar oficial `n8nio/runners` que executa o código dos Code nodes em **JavaScript e Python**. A imagem do n8n 2.x é "hardened" (Alpine mínimo, sem `apk`/`apt`), então **não dá para instalar Python nela** — sem este sidecar, Code nodes em Python falham com `Python 3 is missing`. A versão do runners precisa ser idêntica à do n8n.
-- **postgres**: banco do n8n (workflows, credenciais criptografadas e Data Tables). Dados no volume `postgres_data`.
 
 ## Deploy em servidor (Render/Railway/Fly.io/VPS)
 
-- Suba `n8n` + `task-runners` + `postgres` (rodam em qualquer lugar, com pouca memória).
+- Suba `n8n` + `task-runners` e mantenha o volume persistente (sem volume, perde workflows e credenciais a cada deploy).
 - Configure a credencial **OpenAI API** dentro do n8n depois do deploy.
 - Defina `N8N_HOST`, `N8N_PROTOCOL=https` e `WEBHOOK_URL` com o domínio público.
 - **Nunca** exponha `N8N_ENCRYPTION_KEY`, `N8N_RUNNERS_AUTH_TOKEN` nem o `.env`.
 - Recomendado em produção:
   - `EXECUTIONS_DATA_PRUNE=true` e `EXECUTIONS_DATA_MAX_AGE=168` (7 dias de histórico);
   - autenticação do n8n ativada;
-  - backup periódico: `n8n export:workflow --backup --output=...` e `n8n export:entities`.
+  - backup periódico do volume (acima).
+- SQLite atende um único processo do n8n. Se um dia precisar de várias instâncias/queue mode, aí sim o n8n recomenda Postgres — mas isso está fora do escopo deste repositório.
 
 ## Importar o workflow no n8n em Docker
 

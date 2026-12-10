@@ -82,7 +82,7 @@ Se você aumentar a frequência, considere manter o `after:` do Gmail em 2h (a j
 | --- | --- | --- |
 | **Erro silencioso** | não há Error Workflow; uma falha só deixa a execução vermelha | escolher um workflow de erro em **Settings → Error workflow** |
 | **Volume acima de 20/hora** | `limit: 20` e janela de 2h; excedentes podem ficar de fora | aumentar `limit` no node do Gmail ou reduzir o intervalo |
-| **Histórico crescendo** | execuções ficam no Postgres | `EXECUTIONS_DATA_PRUNE=true` e `EXECUTIONS_DATA_MAX_AGE=168` |
+| **Histórico crescendo** | execuções ficam no banco do n8n (SQLite) | `EXECUTIONS_DATA_PRUNE=true` e `EXECUTIONS_DATA_MAX_AGE=168` |
 | **Backup** | nada automático | `n8n export:workflow --backup --output=...` + `n8n export:entities` |
 | **Regras mudaram** | e-mails já cacheados mantêm o rótulo antigo | apagar as linhas correspondentes em `classificacao_cache` |
 

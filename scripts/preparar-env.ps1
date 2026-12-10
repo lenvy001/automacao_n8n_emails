@@ -1,4 +1,4 @@
-# Gera o .env a partir do .env.example com senha e chave aleatorias.
+# Gera o .env a partir do .env.example com as chaves aleatorias.
 # Uso: powershell -ExecutionPolicy Bypass -File scripts\preparar-env.ps1
 # Nao sobrescreve um .env existente.
 
@@ -15,18 +15,16 @@ function Novo-Segredo([int]$n) {
   -join ((48..57) + (65..90) + (97..122) | Get-Random -Count $n | ForEach-Object { [char]$_ })
 }
 
-$senha = Novo-Segredo 32
 $chave = Novo-Segredo 48
 $token = Novo-Segredo 40
 
 $linhas = Get-Content $exemplo | ForEach-Object {
-  if ($_ -match '^POSTGRES_PASSWORD=\s*$') { "POSTGRES_PASSWORD=$senha" }
-  elseif ($_ -match '^N8N_ENCRYPTION_KEY=\s*$') { "N8N_ENCRYPTION_KEY=$chave" }
+  if ($_ -match '^N8N_ENCRYPTION_KEY=\s*$') { "N8N_ENCRYPTION_KEY=$chave" }
   elseif ($_ -match '^N8N_RUNNERS_AUTH_TOKEN=\s*$') { "N8N_RUNNERS_AUTH_TOKEN=$token" }
   else { $_ }
 }
 
 Set-Content -Path $Destino -Value $linhas -Encoding ASCII
 Write-Host "Criado $Destino"
-Write-Host "POSTGRES_PASSWORD e N8N_ENCRYPTION_KEY foram gerados aleatoriamente (nao exibidos)."
+Write-Host "N8N_ENCRYPTION_KEY e N8N_RUNNERS_AUTH_TOKEN gerados aleatoriamente (nao exibidos)."
 Write-Host "Guarde essa chave: sem ela as credenciais salvas no n8n nao abrem."
