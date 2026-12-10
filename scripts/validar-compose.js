@@ -21,9 +21,11 @@ const doc = yaml.parse(fs.readFileSync(arquivo, 'utf8'));
 
 const falhas = [];
 if (!doc.services || typeof doc.services !== 'object') falhas.push('sem services');
-for (const nome of ['postgres', 'n8n', 'task-runners', 'ollama']) {
+for (const nome of ['postgres', 'n8n', 'task-runners']) {
   if (!doc.services[nome]) falhas.push('servico ausente: ' + nome);
 }
+// O workflow v4.10 usa OpenAI (credencial dentro do n8n): nao sobe modelo local.
+if (doc.services.ollama) falhas.push('ollama nao faz parte deste stack (v4.10 usa OpenAI)');
 const n8n = doc.services.n8n || {};
 const env = n8n.environment || {};
 if (env.DB_TYPE !== 'postgresdb') falhas.push('DB_TYPE incorreto');

@@ -1,11 +1,11 @@
 # Deploy com Docker
 
-Este projeto é um **workflow do n8n** (não um site estático). Para outras pessoas usarem, você pode:
+Este projeto é um **workflow do n8n** (não um site estático). Para outras pessoas usarem, o caminho é:
 
-1. **Repositório (recomendado)** — pessoas clonam e sobem com Docker.
-2. **Deploy do n8n em um servidor** (Render, Railway, Fly.io, VPS) — aí você importa o workflow lá.
+1. **Repositório (recomendado)** — clonam e sobem com Docker.
+2. **n8n em um servidor** (Render, Railway, Fly.io, VPS) — importam o workflow lá.
 
-> Ollama local **não funciona bem** em plataformas gratuitas: precisa de RAM/CPU (ou GPU) e disco persistente. Para deploy público, o caminho mais simples é usar o n8n com **Gemini/OpenAI** no lugar do Ollama, ou hospedar em uma VPS com recursos.
+> O v4.10 usa **OpenAI** (`gpt-4o-mini`) como único modelo. Não há serviço de LLM local no compose: a chave fica na credencial **OpenAI API** dentro do n8n (criptografada pela `N8N_ENCRYPTION_KEY`), nunca no `.env` ou no git.
 
 ## Rodar localmente com Docker
 
@@ -25,15 +25,14 @@ sh scripts/iniciar.sh
 ```
 
 O script cria o `.env` com senha e chaves aleatórias (se ainda não existir), sobe `postgres`, `n8n` e `task-runners`, espera o `healthz` e mostra a URL.
-Para incluir a IA local: `-ComIA` (Windows) ou `--com-ia` (Linux/Mac) — sobe o Ollama e baixa o `qwen3.5:4b`.
 
 Depois abra `http://localhost:5678`, crie a conta de dono e:
 
 1. Importe `workflows/demo-sem-credenciais.json` → **Execute workflow** (funciona sem nada).
 2. Importe `workflows/0-preparar-data-tables.json` → **Execute workflow** (cria as 4 Data Tables).
-3. Importe o workflow principal e configure Gmail/Ollama.
+3. Importe `workflows/gmail-classificar-e-salvar-vagas-v4.10.json` e configure Gmail + OpenAI.
 
-> O workflow `0-preparar-data-tables.json` precisa ser executado **pela interface**. Os nodes de Data Table dependem de um módulo que só existe na instância em execução — via `n8n execute` no CLI eles falham com `module is disabled`.
+> O workflow `0-preparar-data-tables.json` precisa ser executado **pela interface**. Os nodes de Data Table dependem de módulo que só existe na instância em execução — via `n8n execute` no CLI eles falham com `module is disabled`.
 
 ### Passo a passo manual (equivalente)
 
@@ -56,39 +55,33 @@ cp .env.example .env
 
 # 2) subir os serviços
 docker compose up -d
-
-# 3) baixar o modelo do Ollama (primeira vez, opcional)
-docker compose exec ollama ollama pull qwen3.5:4b
 ```
 
-Abra http://localhost:5678, crie a conta do n8n e siga o `README.md` (credenciais Gmail/Ollama + Data Tables + importar workflow).
+Abra http://localhost:5678, crie a conta do n8n e siga o `README.md` (credenciais Gmail/OpenAI + Data Tables + importar workflow).
 
 ### Conflito de portas
 
-Se você já tem n8n ou Ollama instalados na máquina, mude as portas publicadas no `.env`:
+Se você já tem algo usando 5678, mude a porta **do host** no `.env`:
 
 ```ini
 N8N_HOST_PORT=5679
 WEBHOOK_URL=http://localhost:5679/
-OLLAMA_PORT=11435
 ```
 
-`N8N_HOST_PORT` é só a porta do seu computador. **Não** use `N8N_PORT` para isso: o n8n lê `N8N_PORT` como a porta interna dele, e uma variável de ambiente do Windows com esse nome teria prioridade sobre o `.env`.
+`N8N_HOST_PORT` é só a porta do seu computador. **Não** use `N8N_PORT` para isso: o n8n lê `N8N_PORT` como a porta interna dele, e uma variável de ambiente do sistema com esse nome teria prioridade sobre o `.env`.
 
-Só a porta do host muda; dentro da rede do Docker o n8n continua em `5678` e o Ollama em `11434` (é esse endereço interno que a credencial do Ollama usa: `http://ollama:11434`).
+Dentro da rede do Docker o n8n continua em `5678`.
 
 ### Requisitos de memória
 
-- `n8n` + `task-runners` + `postgres`: ~1,2 GB.
-- `ollama` com modelo 4B: ~3 GB. Com menos de 6 GB de RAM no total, rode só `n8n`, `task-runners` e `postgres` e use um Ollama fora do Docker ou uma API (Gemini/Groq).
-- Para subir só parte do stack: `docker compose up -d postgres n8n task-runners`.
+- `n8n` + `task-runners` + `postgres`: ~1,2 GB. Sem modelo local, não há consumo extra de RAM.
+- A IA roda na OpenAI (API), então não há download de modelo nem uso de disco para pesos.
 
 ## Comandos úteis
 
 ```bash
 docker compose ps                  # status
 docker compose logs -f n8n         # logs do n8n
-docker compose logs -f ollama      # logs do Ollama
 docker compose restart n8n         # reiniciar n8n
 docker compose down                # parar (mantém os dados)
 docker compose down -v             # parar E APAGAR os dados (cuidado)
@@ -98,25 +91,27 @@ docker compose down -v             # parar E APAGAR os dados (cuidado)
 
 - **n8n**: porta 5678. Usa Postgres (não SQLite).
 - **task-runners**: sidecar oficial `n8nio/runners` que executa o código dos Code nodes em **JavaScript e Python**. A imagem do n8n 2.x é "hardened" (Alpine mínimo, sem `apk`/`apt`), então **não dá para instalar Python nela** — sem este sidecar, Code nodes em Python falham com `Python 3 is missing`. A versão do runners precisa ser idêntica à do n8n.
-- **postgres**: banco do n8n. Dados no volume `postgres_data`.
-- **ollama**: LLM local na porta 11434. Modelo salvo no volume `ollama_data`.
-  - No workflow, a credencial Ollama deve apontar para `http://ollama:11434` quando o n8n roda no Docker (nome do serviço), e `http://127.0.0.1:11434` quando roda fora do Docker.
+- **postgres**: banco do n8n (workflows, credenciais criptografadas e Data Tables). Dados no volume `postgres_data`.
 
 ## Deploy em servidor (Render/Railway/Fly.io/VPS)
 
-- Suba o `n8n` + `task-runners` + `postgres` (esses três rodam em qualquer lugar, com pouca RAM).
-- Para a IA, escolha:
-  - **VPS** (mais simples para Ollama): instale Docker e use o mesmo `docker-compose.yml`.
-  - **PaaS sem GPU**: troque o node Ollama por um provedor de API (Gemini, Groq, OpenAI) e configure a credencial — aí você não precisa do serviço `ollama`.
+- Suba `n8n` + `task-runners` + `postgres` (rodam em qualquer lugar, com pouca memória).
+- Configure a credencial **OpenAI API** dentro do n8n depois do deploy.
 - Defina `N8N_HOST`, `N8N_PROTOCOL=https` e `WEBHOOK_URL` com o domínio público.
 - **Nunca** exponha `N8N_ENCRYPTION_KEY`, `N8N_RUNNERS_AUTH_TOKEN` nem o `.env`.
+- Recomendado em produção:
+  - `EXECUTIONS_DATA_PRUNE=true` e `EXECUTIONS_DATA_MAX_AGE=168` (7 dias de histórico);
+  - autenticação do n8n ativada;
+  - backup periódico: `n8n export:workflow --backup --output=...` e `n8n export:entities`.
 
 ## Importar o workflow no n8n em Docker
 
 Pelo terminal:
 
 ```bash
-docker compose exec n8n n8n import:workflow --input=/workflows/gmail-classificar-hibrido-python-v4.9.json
+docker compose exec n8n n8n import:workflow --input=/workflows/gmail-classificar-e-salvar-vagas-v4.10.json
 ```
+
+> A pasta `./workflows` é montada como somente leitura em `/workflows`.
 
 Ou importe pela interface (Workflows → Import from File) usando o arquivo da pasta `workflows/`.

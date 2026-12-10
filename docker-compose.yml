@@ -62,23 +62,6 @@ services:
     depends_on:
       - n8n
 
-  ollama:
-    image: ollama/ollama:latest
-    restart: unless-stopped
-    ports:
-      - "${OLLAMA_PORT:-11434}:11434"
-    volumes:
-      - ollama_data:/root/.ollama
-    # Se tiver GPU NVIDIA e NVIDIA Container Toolkit instalado, descomente:
-    # deploy:
-    #   resources:
-    #     reservations:
-    #       devices:
-    #         - driver: nvidia
-    #           count: all
-    #           capabilities: [gpu]
-
 volumes:
   postgres_data:
   n8n_data:
-  ollama_data:
