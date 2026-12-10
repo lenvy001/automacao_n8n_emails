@@ -11,6 +11,19 @@ if [ ! -f .env ]; then
   sh scripts/preparar-env.sh
 fi
 
+# .env copiado do .env.example sem preencher derruba o compose com uma mensagem
+# pouco obvia: avise antes de tentar subir.
+faltando=""
+for chave in POSTGRES_PASSWORD N8N_ENCRYPTION_KEY N8N_RUNNERS_AUTH_TOKEN; do
+  grep -qE "^${chave}=..*" .env || faltando="$faltando $chave"
+done
+if [ -n "$faltando" ]; then
+  echo "ERRO: o .env existe mas esta sem:$faltando"
+  echo "Preencha esses campos ou apague o arquivo e rode de novo (gera aleatorio):"
+  echo "  rm .env && sh scripts/iniciar.sh"
+  exit 1
+fi
+
 porta=$(grep -E '^N8N_HOST_PORT=' .env | cut -d= -f2)
 porta=${porta:-5678}
 

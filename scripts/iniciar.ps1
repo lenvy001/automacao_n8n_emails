@@ -25,6 +25,20 @@ if (-not (Test-Path (Join-Path $raiz '.env'))) {
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
+# .env copiado do .env.example sem preencher derruba o compose com uma mensagem
+# pouco obvia: avise antes de tentar subir.
+$envTxt = Get-Content (Join-Path $raiz '.env') -Raw
+$faltando = @()
+foreach ($chave in 'POSTGRES_PASSWORD', 'N8N_ENCRYPTION_KEY', 'N8N_RUNNERS_AUTH_TOKEN') {
+  if ($envTxt -notmatch "(?m)^$chave=\S+") { $faltando += $chave }
+}
+if ($faltando.Count -gt 0) {
+  Write-Host ("ERRO: o .env existe mas esta sem: " + ($faltando -join ', ')) -ForegroundColor Red
+  Write-Host "Preencha esses campos ou apague o arquivo e rode de novo (gera aleatorio):"
+  Write-Host "  Remove-Item .env; powershell -ExecutionPolicy Bypass -File scripts\iniciar.ps1"
+  exit 1
+}
+
 $porta = 5678
 $linha = Select-String -Path (Join-Path $raiz '.env') -Pattern '^N8N_HOST_PORT=(.+)$' -ErrorAction SilentlyContinue
 if ($linha) { $porta = $linha.Matches[0].Groups[1].Value.Trim() }

@@ -29,11 +29,21 @@ A cada hora
 ### 1. Subir o n8n
 
 ```bash
-docker compose up -d
 sh scripts/iniciar.sh        # Linux/Mac  (Windows: scripts\iniciar.ps1)
 ```
 
-Abra `http://localhost:5678` e crie a conta de dono. O script gera o `.env` com senha e chaves aleatórias.
+O script gera o `.env` com senha e chaves aleatórias, sobe `postgres` + `n8n` + `task-runners` e espera o healthcheck. Depois abra `http://localhost:5678` e crie a conta de dono.
+
+> Docker Desktop precisa estar aberto. Não rode `docker compose up` antes: sem `.env` o compose para com `defina POSTGRES_PASSWORD no .env`.
+
+| Deu erro? | Causa | Correção |
+| --- | --- | --- |
+| `defina POSTGRES_PASSWORD no .env` | não existe `.env` | rode `scripts/iniciar` (ele cria) |
+| `password authentication failed for user "n8n"` | volume antigo com outra senha | `docker compose down -v` e suba de novo (apaga os dados) |
+| `Bind for 0.0.0.0:5678 failed` | porta ocupada | troque `N8N_HOST_PORT` no `.env` |
+| n8n reiniciando sem parar | Postgres não subiu | `docker compose logs postgres` |
+
+Detalhes: [`docs/deploy-docker.md`](docs/deploy-docker.md).
 
 ### 2. Testar sem credencial nenhuma (opcional)
 

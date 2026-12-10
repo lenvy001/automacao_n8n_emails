@@ -77,6 +77,25 @@ Dentro da rede do Docker o n8n continua em `5678`.
 - `n8n` + `task-runners` + `postgres`: ~1,2 GB. Sem modelo local, não há consumo extra de RAM.
 - A IA roda na OpenAI (API), então não há download de modelo nem uso de disco para pesos.
 
+### Se o banco (ou o n8n) não subir
+
+| Sintoma | Causa | Correção |
+| --- | --- | --- |
+| `error while interpolating services.n8n.environment ... defina POSTGRES_PASSWORD no .env` | não existe `.env` (ou falta um dos obrigatórios) | rode `scripts/iniciar` — ele gera o `.env`; se você copiou do `.env.example`, preencha os 3 segredos |
+| `password authentication failed for user "n8n"` no log do n8n | o volume `postgres_data` foi criado com outra senha (você regerou o `.env` depois) | `docker compose down -v` e suba de novo — **isso apaga o banco** |
+| `Bind for 0.0.0.0:5678 failed: port is already allocated` | porta ocupada (outro n8n, ou uma variável `N8N_PORT` no sistema) | troque `N8N_HOST_PORT` no `.env` e ajuste `WEBHOOK_URL` |
+| n8n em `Restarting` sem parar | Postgres não ficou `healthy` | `docker compose logs postgres` e `docker compose ps` |
+| `password authentication failed` mas o `.env` está certo | `.env` com CRLF/espaço no fim, ou aspas no valor | deixe `CHAVE=valor` sem espaços e sem aspas |
+| `ECONNREFUSED` para `postgres:5432` na primeira subida | Postgres ainda inicializando | espere o `healthcheck` (o `iniciar` já aguarda até 3 min) |
+
+```bash
+docker compose ps                      # quem está de pé
+docker compose logs postgres           # erros de senha/volume
+docker compose down -v && docker compose up -d   # recomeçar do zero (APAGA dados)
+```
+
+> **n8n instalado fora do Docker** (npm/serviço no Windows, por exemplo): se o `n8n.env` tem `DB_TYPE=postgresdb`, o n8n **não inicia** com o Postgres parado — ele não cai para SQLite. Suba o banco antes (`start-postgres.cmd` no caso da instalação local deste projeto) ou volte para `DB_TYPE=sqlite` com um `.n8n` novo.
+
 ## Comandos úteis
 
 ```bash
