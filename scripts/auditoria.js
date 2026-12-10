@@ -45,14 +45,43 @@ for (const f of arquivos) {
     }
   }
 }
-const w = JSON.parse(fs.readFileSync(path.join(raiz, 'workflows/gmail-classificar-hibrido-python-v4.9.json'), 'utf8'));
-if (!Array.isArray(w.nodes) || !w.connections) {
-  console.log('PROBLEMA: JSON de workflow invalido');
-  problemas++;
-}
-if (w.active !== false) {
-  console.log('PROBLEMA: workflow nao esta inactive');
-  problemas++;
+
+// Todo JSON em workflows/ precisa ser importavel e estar inativo.
+for (const f of arquivos.filter((a) => a.startsWith('workflows/') && a.endsWith('.json'))) {
+  let w;
+  try {
+    w = JSON.parse(fs.readFileSync(path.join(raiz, f), 'utf8'));
+  } catch (e) {
+    console.log('PROBLEMA: JSON invalido em ' + f);
+    problemas++;
+    continue;
+  }
+  if (!Array.isArray(w.nodes) || !w.connections) {
+    console.log('PROBLEMA: workflow sem nodes/connections em ' + f);
+    problemas++;
+    continue;
+  }
+  const nomes = w.nodes.map((n) => n.name);
+  if (new Set(nomes).size !== nomes.length) {
+    console.log('PROBLEMA: nodes com nome duplicado em ' + f);
+    problemas++;
+  }
+  for (const de of Object.keys(w.connections)) {
+    for (const tipo of Object.keys(w.connections[de])) {
+      for (const slot of w.connections[de][tipo] || []) {
+        for (const c of slot) {
+          if (!nomes.includes(c.node)) {
+            console.log('PROBLEMA: conexao para node inexistente (' + c.node + ') em ' + f);
+            problemas++;
+          }
+        }
+      }
+    }
+  }
+  if (w.active !== false) {
+    console.log('PROBLEMA: workflow ativo em ' + f);
+    problemas++;
+  }
 }
 console.log(problemas ? 'FALHOU: ' + problemas + ' problema(s)' : 'OK: pacote limpo (' + arquivos.length + ' arquivos)');
 process.exit(problemas ? 1 : 0);

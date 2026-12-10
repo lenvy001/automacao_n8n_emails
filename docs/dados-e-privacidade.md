@@ -2,20 +2,22 @@
 
 ## O que vai no repositório
 
-- Definição do workflow: nodes, conexões, parâmetros e código Python.
+- Definição dos workflows: nodes, conexões, parâmetros e código Python.
 - `docker-compose.yml`, `.env.example`, scripts e documentação.
 
 ## O que NÃO vai no repositório
 
 - Linhas das Data Tables (`candidaturas`, `entrevistas`, `retorno_processo`, `classificacao_cache`).
-- Execuções do n8n, credenciais, `pinData` e logs.
-- Banco SQLite/Postgres, volumes Docker, `.env` e chave de criptografia.
+- Execuções do n8n, credenciais, `pinData`, logs e o `.env`.
+- Chaves de API (Gmail, OpenAI) e a `N8N_ENCRYPTION_KEY`.
 
-O workflow exportado tem `pinData: {}`, **zero credenciais** e nenhuma linha de tabela. Os arquivos de dados e execução estão bloqueados pelo `.gitignore`.
+Os workflows exportados têm `pinData: {}`, **zero credenciais** e nenhuma linha de tabela. Os arquivos de dados e execução estão bloqueados pelo `.gitignore`.
 
-## Quem clonar o projeto vê dados seus?
+> Atenção: as Data Tables guardam **assunto** e **remetente** dos e-mails e o **id da mensagem no Gmail**. Isso é dado pessoal. Ele fica só na sua instância — se for compartilhar prints, vídeos ou um dump do banco, trate como informação sensível.
 
-**Não.** Cada pessoa sobe a própria instância:
+## Quem clonar o projeto vê dados meus?
+
+**Não.**
 
 - O `docker compose up` cria um Postgres **vazio** (volume novo).
 - As Data Tables são criadas na instância de cada um, também vazias.
@@ -26,36 +28,37 @@ Os seus dados ficam apenas no **seu** Postgres local (`127.0.0.1:5432`), que nã
 ## Se for publicar uma instância na internet
 
 - Use uma instância **nova**, nunca a sua local com dados reais.
-- Ative autenticação do n8n e HTTPS.
+- Ative a autenticação do n8n e HTTPS.
 - Não compartilhe `N8N_ENCRYPTION_KEY` nem o `.env`.
-- Se for fazer demonstração em cima de uma instância usada, limpe as tabelas antes.
+- Se for demonstrar em cima de uma instância usada, limpe as tabelas antes.
+- Lembre que a credencial da OpenAI é cobrada por uso: não deixe uma instância pública com o workflow ativo e credencial válida.
 
 ## Limpar uma instância antes de demonstrar
 
 Pela interface, abra cada Data Table e remova as linhas. Via SQL (Postgres), com cuidado — isso é **destrutivo e permanente**:
 
 ```sql
--- confira os nomes fisicos antes
+-- confira os nomes fisicos antes (as tabelas de usuario tem sufixo)
 SELECT id, name FROM data_table;
 
--- exemplo: limpar apenas a tabela de cache
-TRUNCATE TABLE "data_table_user_94c80d900afb470c";
+-- exemplo: limpar apenas o cache (permite reprocessar e-mails)
+TRUNCATE TABLE "data_table_user_<id-do-cache>";
 
 -- exemplo: limpar as tres tabelas de resultados
-TRUNCATE TABLE "data_table_user_90c9b3470a0b4126";  -- candidaturas
-TRUNCATE TABLE "data_table_user_3ef0d467f3424f78";  -- entrevistas
-TRUNCATE TABLE "data_table_user_98ed365b0e7f4ee9";  -- retorno_processo
+TRUNCATE TABLE "data_table_user_<id-candidaturas>";
+TRUNCATE TABLE "data_table_user_<id-entrevistas>";
+TRUNCATE TABLE "data_table_user_<id-retorno_processo>";
 ```
 
-Os IDs acima são da instância local deste projeto. Em outra instância, consulte `data_table` e use os IDs correspondentes. **Nunca** rode `TRUNCATE` sem conferir.
+Os IDs acima variam por instância: consulte `data_table` e use os correspondentes. **Nunca** rode `TRUNCATE` sem conferir.
 
 ## Docker: começar 100% do zero
 
 ```bash
-docker compose down -v   # apaga volumes (banco, n8n e Ollama)
+docker compose down -v   # apaga volumes (banco do n8n)
 docker compose up -d     # sobe tudo vazio
 ```
 
 ## Capturas de tela e vídeos
 
-A UI do n8n mostra `Assunto`, `Remetente` e `Empresa` nas Data Tables. Antes de publicar prints ou gravações, cubra esses campos ou use uma instância de demonstração com dados fictícios.
+A UI do n8n mostra `Assunto`, `Remetente`, `Empresa` e `Chave` (id do Gmail) nas Data Tables. Antes de publicar prints ou gravações, cubra esses campos ou use uma instância de demonstração com dados fictícios.

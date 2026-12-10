@@ -2,37 +2,48 @@
 
 ## Preparação
 
-1. Importe o workflow e selecione as credenciais do Gmail e do Ollama.
-2. Confirme que o modelo local existe: `ollama list` → `qwen3.5:4b`.
-3. Confirme o healthcheck do n8n: `GET http://localhost:5678/healthz`.
-4. Deixe o workflow com execução manual (`active: false`).
+1. Importe o workflow e selecione as credenciais do Gmail e da OpenAI.
+2. Confirme o healthcheck do n8n: `GET http://localhost:5678/healthz`.
+3. Confirme que as 4 Data Tables existem (`0-preparar-data-tables.json`).
+4. Deixe o workflow inativo (`active: false`) até o fim dos testes.
 
 ## Teste A — pré-classificação sem token
 
-- Execute com e-mails com assuntos conhecidos (`candidatura`, `entrevista`, `retorno_do_processo`).
-- Resultado esperado: `Precisa IA?` sai por `false`; nenhum node Ollama aparece na execução.
-- As tabelas recebem as linhas com `Empresa` vinda do remetente/domínio.
+- Execute com e-mails de assunto conhecido (`candidatura`, `entrevista`, `retorno_do_processo`).
+- Esperado: `Precisa IA?` sai por **false**; o node de IA não aparece na execução.
+- Esperado: linha criada em `candidaturas` / `entrevistas` / `retorno_processo` com `Chave` = id do Gmail.
 
-## Teste B — cache miss e IA local
+## Teste B — ambíguo chama a IA
 
-- Execute com um assunto ambíguo nunca visto.
-- Resultado esperado: `Cache - acertou?` sai por `false` → Ollama → `Cache - salvar` (upsert) → tabela.
-- Confira que `classificacao_cache` ganhou uma linha com a chave `v49-...`.
+- Use um assunto que não case com nenhuma regra (ex.: "Atualização importante sobre o material").
+- Esperado: `Precisa IA?` sai por **true** → `Classificar` → `Renomear resposta IA` → `Juntar IA com original` → `Normalizar resposta IA1`.
+- Esperado: `Switch classificação1` recebe o rótulo normalizado e a linha vai para a tabela certa.
 
-## Teste C — cache hit
+## Teste C — cache bloqueia reprocessamento
 
-- Repita o mesmo e-mail do Teste B.
-- Resultado esperado: `Cache - acertou?` sai por `true`, indo direto para `Switch classificação`.
-- O node Ollama **não** deve ser executado.
+- Rode o workflow de novo, com os mesmos e-mails ainda na janela de 2h.
+- Esperado: `Cache - ainda nao classificado?` emite **0 itens**; nada é salvo e a IA não é chamada.
+- Verifique que as tabelas **não** ganharam linhas novas.
 
-## Teste D — casos de borda
+## Teste D — idempotência do upsert
 
-- E-mail sem `From`: classificação pode cair em `outra`/IA; não deve quebrar.
-- Remetente de provedor (`gmail.com`) ou `no-reply`: empresa fica vazia → `Nao informado` na tabela.
-- Assunto com cargo (`Suporte Técnico Júnior`): nunca deve virar empresa.
-- Duplicatas: hoje geram linhas novas nas tabelas — comportamento conhecido, sem idempotência.
+- Apague **apenas** a linha de um e-mail em `classificacao_cache` (deixe a linha dele em `candidaturas`).
+- Rode o workflow outra vez.
+- Esperado: o node `Salvar candidatura1` faz **upsert** na mesma `Chave` — a linha é atualizada, não duplicada.
+
+## Teste E — casos de borda
+
+- E-mail sem `From`: `Remetente` fica vazio, `Empresa` cai no fallback; não deve quebrar.
+- Assunto que é só o cargo (`Suporte Técnico Júnior`): cai em `retorno_do_processo` pelas regras.
+- Assunto terminando em ` - Empresa`: `Empresa` recebe o sufixo.
+- Remetente de provedor (`gmail.com`): `Empresa` pode receber o domínio — limitação conhecida (veja o README).
+- E-mail que chega depois de 2h de janela: não é lido por esta execução (a próxima hora cobre até 2h atrás).
+- Mais de 20 e-mails na janela: `limit: 20` corta o excedente.
 
 ## Se der erro
 
-- Anote o número da execução no n8n e leia `runData` sem expor o conteúdo dos e-mails.
-- Erros já corrigidos nas versões anteriores: `$input.first()` em `runOnceForEachItem`, `ECONNREFUSED ::1:11434`, `.item` com múltiplos matches.
+- Anote o número da execução no n8n e leia o `runData` **sem expor o conteúdo dos e-mails**.
+- `Python 3 is missing` → task runners não estão rodando ou `N8N_NATIVE_PYTHON_RUNNER` está desligado.
+- `Data table "x" not found` → rode `0-preparar-data-tables.json` pela interface (não pelo CLI).
+- `401` no node OpenAI → credencial inválida/expirada ou modelo sem acesso na conta.
+- Erros já corrigidos em versões anteriores: `$input.first()` em `runOnceForEachItem`, `ECONNREFUSED ::1:11434` (Ollama, v4.9), `.item` com múltiplos matches.

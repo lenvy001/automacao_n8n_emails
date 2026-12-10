@@ -2,43 +2,56 @@
 
 ## Criar automaticamente
 
-Importe `workflows/0-preparar-data-tables.json` e clique em **Execute workflow**. Ele cria as 4 tabelas abaixo usando `Reuse Existing Tables` (idempotente: se já existe, reaproveita).
+Importe `workflows/0-preparar-data-tables.json` e clique em **Execute workflow**. Ele cria as 4 tabelas com `If Not Exists` (`Reuse Existing Tables`): se a tabela já existe, é reaproveitada.
 
 > Precisa ser executado pela interface do n8n. Via `n8n execute` no CLI os nodes de Data Table falham com `module is disabled`, porque o módulo só é carregado na instância em execução.
 
 ## Tabelas de destino
 
-Crie três tabelas com as mesmas colunas (tipo `string`):
+`candidaturas`, `entrevistas` e `retorno_processo` têm as mesmas colunas (todas `string`):
 
-- `Vaga`
-- `Empresa`
-- `Assunto`
-- `Remetente`
-- `ClassificadoEm`
+| Coluna | Origem |
+| --- | --- |
+| `Chave` | `id` da mensagem no Gmail (chave do upsert) |
+| `ChaveNegocio` | `empresa\|vaga\|classe` (relatório, não é usada no upsert) |
+| `Vaga` | extraída do assunto; vazio vira `Nao informado` |
+| `Empresa` | extraída do assunto/remetente; vazio vira `Nao informado` |
+| `Assunto` | assunto do e-mail (até 200 caracteres) |
+| `Remetente` | `From` normalizado (até 120 caracteres) |
+| `ClassificadoEm` | `$now.toISO()` na gravação |
 
-Os nodes `Salvar candidatura`, `Salvar entrevista` e `Salvar retorno` usam operação **insert** e mapeiam por nome. Se você renomear uma tabela, ajuste o campo `dataTableId.value` no node correspondente.
+Os nodes `Salvar candidatura1`, `Salvar entrevista1` e `Salvar retorno1` usam **upsert** com filtro em `Chave`: rodar o mesmo e-mail duas vezes atualiza a linha em vez de duplicar. Se você renomear uma tabela, ajuste o campo `dataTableId.value` no node correspondente (o workflow referencia por **nome**, não por ID).
 
 ## Cache
 
 Tabela: `classificacao_cache`
 
-Colunas (tipo `string`):
+| Coluna | Origem |
+| --- | --- |
+| `Chave` | `id` da mensagem no Gmail |
+| `Classificacao` | rótulo final (`candidatura`, `entrevista`, `retorno_do_processo`, `alerta_vaga`, `outra`) |
+| `Vaga` | extraída do assunto |
+| `Empresa` | extraída do assunto/remetente |
+| `Assunto` | assunto do e-mail |
+| `Remetente` | `From` normalizado |
+| `CriadoEm` | `$now.toISO()` |
 
-- `Chave` — hash FNV-1a com prefixo de versão (ex.: `v49-xxxxxxxx-yy`). Não contém texto do e-mail.
-- `Classificacao`
-- `Vaga`
-- `Empresa`
-- `Assunto`
-- `Remetente`
-- `CriadoEm`
+Configuração dos nodes:
 
-Configuração importante:
+- `Cache - ainda nao classificado?` — operação **If Row Does Not Exist**, condição `Chave = {{ $json.chave }}`.
+  - Chave nova → item segue;
+  - Chave já cacheada → o node emite **0 itens** e o e-mail para ali (não é reprocessado).
+- `Preparar cache` — Code node em Python que monta a linha final (`Chave`, `Classificacao`, `Vaga`, `Empresa`, `Assunto`, `Remetente`) aceitando tanto os nomes do Data Table (`PascalCase`) quanto os do fluxo (`camelCase`).
+- `Cache - salvar1` — **upsert** por `Chave`, preenchendo `CriadoEm` com `$now`.
 
-- **Índice único em `Chave`** — evita duplicatas e deixa a busca indexada.
-- `Cache - buscar`: `get`, filtro `Chave eq {{ $json.chaveCache }}`, `limit: 1`, `alwaysOutputData: true`.
-  - `alwaysOutputData` é necessário porque um `get` sem resultado não emite item.
-- `Cache - salvar`: `upsert` usando o mesmo filtro por `Chave`.
+## Por que a chave é o `id` do Gmail
 
-## Por que o prefixo `v49-`
+O `id` da mensagem é imutável e único: dois e-mails com o mesmo assunto e remetente (muito comum em "Recebemos sua candidatura") continuam sendo registros diferentes. Nas versões anteriores a chave era um hash de `assunto|remetente`, o que colapsava mensagens distintas e fazia a segunda herdar a classificação da primeira.
 
-Se a lógica de extração mudar, versões diferentes do classificador poderiam reaproveitar decisões antigas com dados incorretos (por exemplo, empresa errada). O prefixo na chave faz com que essas linhas antigas deixem de dar match — sem precisar apagar nada do banco. Ao trocar de modelo ou de regras, suba o prefixo.
+## Limpar ou recriar
+
+- `docker compose down -v` apaga volumes (banco do n8n **e** as tabelas) — destrutivo.
+- Para limpar só as linhas, abra cada Data Table na interface e remova os registros, ou use SQL no Postgres com cuidado (veja [`dados-e-privacidade.md`](dados-e-privacidade.md)).
+- Quer **reprocessar** um e-mail? Apague a linha dele em `classificacao_cache`. Enquanto a `Chave` existir, o workflow ignora o e-mail.
+
+> O módulo Data Tables não cria índice único pela interface. A garantia de uma linha por e-mail vem do `upsert` por `Chave` — evite rodar duas execuções simultâneas sobre o mesmo e-mail.

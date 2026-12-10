@@ -1,10 +1,10 @@
-# Usar o workflow completo (Gmail + Ollama + Data Tables)
+# Usar o workflow completo (Gmail + OpenAI + Data Tables)
 
-Este é o caminho para sair do demo e rodar de verdade. Tem 5 bloqueios reais: credencial do Gmail, modelo do Ollama, Data Tables, agendamento e duplicação.
+Este é o caminho para sair do demo e rodar de verdade. Os bloqueios reais são: credencial do Gmail, credencial da OpenAI, Data Tables, ativação do agendamento e o limite de 20 e-mails por execução.
 
 ## 1. Credencial do Gmail (OAuth2)
 
-O n8n não guarda sua senha do Gmail: ele usa OAuth2, e para isso você precisa de um "app" no Google Cloud (gratuito, ~10 min, uma vez só).
+O n8n não guarda sua senha do Gmail: usa OAuth2 e, para isso, você precisa de um "app" no Google Cloud (gratuito, ~10 min, uma vez só).
 
 1. Abra <https://console.cloud.google.com> e crie um projeto (ex.: `n8n-emails`).
 2. **APIs e serviços → Biblioteca** → procure **Gmail API** → **Ativar**.
@@ -26,60 +26,64 @@ Escopos que o node pede (não precisa mexer): `gmail.modify`, `gmail.compose`, `
 
 > **Pegadinha:** com o app em modo **Testing**, o Google expira o refresh token em ~**7 dias** e você tem que autorizar de novo. Com **Internal** (Workspace) isso não acontece.
 
-## 2. Ollama
+## 2. Credencial da OpenAI
 
-Com Docker (recomendado):
+1. Gere uma chave em <https://platform.openai.com/api-keys>.
+2. No n8n: **Credentials → New → OpenAI API**, cole a chave e salve.
+3. No node **OpenAI Chat Model1** (ligado ao **Classificar (IA só se ambíguo)1**), selecione a credencial.
+   - Modelo padrão: `gpt-4o-mini`.
+   - `maxTokens: 20` e `temperature: 0` — o prompt pede **um rótulo só**, então não precisa de mais.
 
-```bash
-docker compose up -d ollama
-docker compose exec ollama ollama pull qwen3.5:4b
-```
+**Custo:** a IA só é chamada quando as regras não conseguem decidir (`precisaIA: true`). Cada chamada gasta pouquíssimos tokens de saída — mas cada e-mail ambíguo é uma requisição. Acompanhe em *Usage* no painel da OpenAI.
 
-No node **Ollama local (qwen3.5:4b)**, a credencial **Ollama API** deve apontar para:
-
-| Onde o n8n roda | Base URL |
-| --- | --- |
-| Dentro do Docker | `http://ollama:11434` |
-| Fora do Docker (nativo) | `http://127.0.0.1:11434` |
-
-Sem API key. Use `127.0.0.1`, não `localhost`, para não cair em IPv6 `::1`.
-
-**Memória:** o modelo 4B ocupa ~3 GB de RAM. Com o stack completo o consumo passa de 4 GB — em máquina de 8 GB feche navegador/IDE antes. Se ficar apertado, troque o node Ollama por um provedor de API (Gemini/Groq) e o resto do fluxo continua igual.
+> A chave **nunca** vai no `.env` nem no repositório: fica criptografada no banco do n8n com a `N8N_ENCRYPTION_KEY`. Se você trocar essa chave, todas as credenciais param de abrir.
 
 ## 3. Data Tables
 
-1. Importe `workflows/0-preparar-data-tables.json` e clique em **Execute workflow** (cria as 4 tabelas, é idempotente).
-2. Confira os nomes nos nodes `Salvar candidatura`, `Salvar entrevista`, `Salvar retorno`, `Cache - buscar` e `Cache - salvar` (o workflow referencia por **nome**, não por ID).
-3. Em `classificacao_cache`, se a interface oferecer **índice único** na coluna `Chave`, crie. Sem ele o `upsert` ainda funciona, mas duas execuções simultâneas poderiam duplicar.
+1. Importe `workflows/0-preparar-data-tables.json` e clique em **Execute workflow** (cria as 4 tabelas; idempotente).
+2. Confira os nomes nos nodes `Cache - ainda nao classificado?`, `Salvar candidatura1`, `Salvar entrevista1`, `Salvar retorno1` e `Cache - salvar1` (o workflow referencia por **nome**).
+3. Colunas esperadas: veja [`data-tables.md`](data-tables.md).
 
 ## 4. Importar o workflow principal
 
-1. **Workflows → Import from File** → `workflows/gmail-classificar-hibrido-python-v4.9.json`.
-2. Abra os nodes **Gmail - ler 5 e-mails** e **Ollama local (qwen3.5:4b)** e selecione as credenciais.
+1. **Workflows → Import from File** → `workflows/gmail-classificar-e-salvar-vagas-v4.10.json`.
+2. Abra os nodes **Gmail - ler e-mails (2h)** e **OpenAI Chat Model1** e selecione as credenciais.
 3. Salve. O workflow vem com `active: false`.
+
+Via CLI:
+
+```bash
+n8n import:workflow --input=workflows/gmail-classificar-e-salvar-vagas-v4.10.json
+```
 
 ## 5. Testar
 
 1. **Execute workflow** uma vez. Confira no `Precisa IA?` quantos foram para cada ramo.
-2. Rode de novo com os mesmos e-mails: `Cache - acertou?` deve sair por `true` e o Ollama não deve aparecer na execução.
-3. Abra as Data Tables e confira as linhas.
+2. Rode de novo: `Cache - ainda nao classificado?` deve emitir 0 itens e o workflow para. Nenhuma chamada de IA nova.
+3. Abra as Data Tables e confira as linhas (uma por `Chave`).
 
 ## 6. Para rodar sozinho (produção)
 
-O workflow publicado **só tem Manual Trigger** — sem isso ele nunca roda sozinho. Duas opções:
+O gatilho já é **Schedule Trigger a cada hora**. Falta apenas **ativar o workflow** (toggle no canto superior direito) — workflow inativo com schedule não executa.
 
-- **Schedule Trigger** (ex.: a cada 30 min) conectado ao node do Gmail;
-- **Gmail Trigger** no lugar do "Gmail - ler 5 e-mails" (`event: messageReceived`, polling de 5 min) — ele já controla o que foi processado.
+Ajustes úteis no node `A cada hora1`:
 
-Depois **ative o workflow** (toggle no canto superior direito). Workflow inativo com schedule não executa.
+| Necessidade | Ajuste |
+| --- | --- |
+| Rodar a cada 30 min | `rule.interval` com `field: minutes`, `minutesInterval: 30` |
+| Rodar só em horário comercial | adicionar `triggerAtHour`/`triggerAtMinute` |
+| Fim de semana fora | usar `cronExpression` |
+
+Se você aumentar a frequência, considere manter o `after:` do Gmail em 2h (a janela é idempotente: o cache evita reprocessar).
 
 ## 7. Cuidados que ainda não estão no workflow
 
 | Risco | O que acontece hoje | Correção sugerida |
 | --- | --- | --- |
-| **Duplicatas** | o Gmail lê `in:inbox` com `readStatus: both` e `limit: 5`; cada execução reprocessa os mesmos 5 e-mails e o `insert` cria linha nova | filtrar `is:unread` ou por label, ou trocar `insert` por `upsert` com uma coluna `Chave` |
-| **Erro silencioso** | não há Error Workflow | escolher um workflow de erro em **Settings → Error workflow** |
+| **Erro silencioso** | não há Error Workflow; uma falha só deixa a execução vermelha | escolher um workflow de erro em **Settings → Error workflow** |
+| **Volume acima de 20/hora** | `limit: 20` e janela de 2h; excedentes podem ficar de fora | aumentar `limit` no node do Gmail ou reduzir o intervalo |
 | **Histórico crescendo** | execuções ficam no Postgres | `EXECUTIONS_DATA_PRUNE=true` e `EXECUTIONS_DATA_MAX_AGE=168` |
 | **Backup** | nada automático | `n8n export:workflow --backup --output=...` + `n8n export:entities` |
+| **Regras mudaram** | e-mails já cacheados mantêm o rótulo antigo | apagar as linhas correspondentes em `classificacao_cache` |
 
 Detalhes de teste: [`teste.md`](teste.md). Portas e Docker: [`deploy-docker.md`](deploy-docker.md).
