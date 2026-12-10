@@ -84,6 +84,9 @@ Dentro da rede do Docker o n8n continua em `5678`.
 | --- | --- | --- |
 | `error while interpolating services.n8n.environment ... defina N8N_ENCRYPTION_KEY no .env` | não existe `.env` (ou falta uma das chaves) | rode `scripts/iniciar` — ele gera o `.env`; se você copiou do `.env.example`, preencha as 2 chaves |
 | `Bind for 0.0.0.0:5678 failed: port is already allocated` | porta ocupada (outro n8n, ou uma variável `N8N_PORT` no sistema) | troque `N8N_HOST_PORT` no `.env` e ajuste `WEBHOOK_URL` |
+| `failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine` | Docker Desktop fechado | abra o Docker Desktop e espere o ícone ficar verde |
+| `HCS_E_HYPERV_NOT_INSTALLED` / `WSL2 não pode ser iniciado porque a virtualização não está habilitada` | o hipervisor do Windows está desligado no boot (`bcdedit` mostra `hypervisorlaunchtype Off`) | como admin: `bcdedit /set hypervisorlaunchtype auto`, reinicie e confirme com `wsl -d docker-desktop -- echo ok` |
+| Docker Desktop não sai de "starting" | Virtual Machine Platform/WSL desatualizado ou VirtualBox/VMware antigo disputando o hipervisor | `wsl --update`; desative o hipervisor de outro programa ou use o backend Hyper-V |
 | n8n em `Restarting` sem parar | chave/volume corrompido ou versão incompatível | `docker compose logs -f n8n` |
 | `Python 3 is missing` ao rodar um Code node | `task-runners` não subiu | `docker compose ps` → precisa mostrar `task-runners` Up; versão igual à do n8n |
 | `SQLITE_READONLY` / `unable to open database file` | volume `n8n_data` com dono/permissão errada | `docker compose down` e recriar o volume; em Linux, evite montar host path no lugar do volume |

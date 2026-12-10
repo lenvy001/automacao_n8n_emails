@@ -28,18 +28,29 @@ A cada hora
 
 ### 1. Subir o n8n
 
-```bash
-sh scripts/iniciar.sh        # Linux/Mac  (Windows: scripts\iniciar.ps1)
+```powershell
+# Windows (PowerShell)
+powershell -ExecutionPolicy Bypass -File scripts\iniciar.ps1
 ```
 
-Sobe **dois containers**: `n8n` e `task-runners` (o Python dos Code nodes roda lá). O banco é **SQLite**, um arquivo dentro do volume `n8n_data` — não existe container de banco para falhar. O script gera o `.env` com as chaves e espera o healthcheck. Depois abra `http://localhost:5678` e crie a conta de dono.
+```bash
+# Linux / macOS
+sh scripts/iniciar.sh
+```
+
+> No Windows não existe `sh` por padrão (`sh scripts/iniciar.sh` só funciona com WSL ou Git Bash). Use o comando PowerShell acima.
+
+Sobe **dois containers**: `n8n` e `task-runners` (o Python dos Code nodes roda lá). O banco é **SQLite**, um arquivo dentro do volume `n8n_data` — não existe container de banco para falhar. O script abre o Docker Desktop se ele estiver fechado, gera o `.env` com as chaves e espera o healthcheck. Depois abra `http://localhost:5678` e crie a conta de dono.
 
 > Docker Desktop precisa estar aberto. Não rode `docker compose up` antes: sem `.env` o compose para com `defina N8N_ENCRYPTION_KEY no .env`.
 
 | Deu erro? | Causa | Correção |
 | --- | --- | --- |
-| `defina N8N_ENCRYPTION_KEY no .env` | não existe `.env` | rode `scripts/iniciar` (ele cria) |
-| `Bind for 0.0.0.0:5678 failed` | porta ocupada | troque `N8N_HOST_PORT` no `.env` |
+| `defina N8N_ENCRYPTION_KEY no .env` | você rodou `docker compose up` sem `.env` | rode o script (ele gera o `.env`), não o compose direto |
+| `failed to connect to the docker API at npipe://...` | Docker Desktop fechado | abra o Docker Desktop (ou rode o script, que tenta abrir) |
+| `HCS_E_HYPERV_NOT_INSTALLED` / WSL2 não inicia | hipervisor do Windows desligado no boot | como admin: `bcdedit /set hypervisorlaunchtype auto` e reinicie |
+| `required variable N8N_RUNNERS_AUTH_TOKEN is missing a value` | `.env` copiado do exemplo sem preencher | `Remove-Item .env` e rode o script de novo |
+| `Bind for 0.0.0.0:5678 failed` / porta em uso | algo já usa 5678 (ex.: seu n8n local) | troque `N8N_HOST_PORT` no `.env` |
 | n8n reiniciando sem parar | -- | `docker compose logs -f n8n` |
 
 Detalhes: [`docs/deploy-docker.md`](docs/deploy-docker.md).

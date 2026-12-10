@@ -1,10 +1,20 @@
 #!/usr/bin/env sh
 # Sobe o n8n + task runners em um comando. Banco: SQLite dentro do volume n8n_data.
 # Uso: sh scripts/iniciar.sh
+# No Windows sem WSL/Git Bash use: powershell -ExecutionPolicy Bypass -File scripts\iniciar.ps1
 set -e
 
 raiz=$(cd "$(dirname "$0")/.." && pwd)
 cd "$raiz"
+
+if ! command -v docker >/dev/null 2>&1; then
+  echo "ERRO: Docker nao encontrado. Instale o Docker e tente de novo."
+  exit 1
+fi
+if ! docker info >/dev/null 2>&1; then
+  echo "ERRO: o daemon do Docker nao esta respondendo. Abra o Docker Desktop (ou inicie o servico) e rode de novo."
+  exit 1
+fi
 
 if [ ! -f .env ]; then
   echo "==> .env nao existe, gerando com segredos aleatorios"
