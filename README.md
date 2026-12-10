@@ -180,4 +180,4 @@ Os arquivos em `codigo/` são **cópias** exatas do `pythonCode` dos Code nodes,
 | v4.10 | Schedule horário, Gmail últimas 2h, cache por `id` do Gmail, `upsert` nas tabelas, OpenAI `gpt-4o-mini` no lugar do Ollama |
 | v4.9 | Extração de empresa por domínio do remetente, cache por hash FNV-1a de assunto+remetente, Ollama local (`qwen3.5:4b`) |
 
-A v4.9 continua acessível no histórico do Git (`git show <commit>:workflows/gmail-classificar-hibrido-python-v4.9.json`), mas não é mais publicada.
+A v4.9 continua acessível no histórico do Git (`git show 8a2a250:workflows/gmail-classificar-hibrido-python-v4.9.json`), mas não é mais publicada.
