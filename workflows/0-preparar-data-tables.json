@@ -6,7 +6,7 @@
         "width": 460,
         "height": 240,
         "color": 5,
-        "content": "## Preparar instancia\n\nCria as 4 Data Tables usadas pelo workflow principal.\n\n- Pode rodar quantas vezes quiser: se a tabela ja existe, ela e reaproveitada (`Reuse Existing Tables`).\n- Rode **antes** de importar/executar `gmail-classificar-hibrido-python-v4.9.json`.\n- Nao cria linhas nem credenciais."
+        "content": "## Preparar instancia\n\nCria as 4 Data Tables usadas pelo workflow principal.\n\n- Pode rodar quantas vezes quiser: se a tabela ja existe, ela e reaproveitada (`Reuse Existing Tables`).\n- Rode **antes** de importar/executar `gmail-classificar-e-salvar-vagas-v4.10.json`.\n- Tabelas de resultado usam `Chave` (id do Gmail) e `ChaveNegocio` (empresa|vaga|classe).\n- Nao cria linhas nem credenciais."
       },
       "id": "tabelas-sticky",
       "name": "O que faz",
@@ -35,6 +35,14 @@
         "tableName": "candidaturas",
         "columns": {
           "column": [
+            {
+              "name": "Chave",
+              "type": "string"
+            },
+            {
+              "name": "ChaveNegocio",
+              "type": "string"
+            },
             {
               "name": "Vaga",
               "type": "string"
@@ -78,6 +86,14 @@
         "columns": {
           "column": [
             {
+              "name": "Chave",
+              "type": "string"
+            },
+            {
+              "name": "ChaveNegocio",
+              "type": "string"
+            },
+            {
               "name": "Vaga",
               "type": "string"
             },
@@ -119,6 +135,14 @@
         "tableName": "retorno_processo",
         "columns": {
           "column": [
+            {
+              "name": "Chave",
+              "type": "string"
+            },
+            {
+              "name": "ChaveNegocio",
+              "type": "string"
+            },
             {
               "name": "Vaga",
               "type": "string"

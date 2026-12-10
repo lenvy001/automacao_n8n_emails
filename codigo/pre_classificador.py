@@ -239,115 +239,43 @@ if not vaga and any(m in baixo_assunto for m in (
     vaga = limpar(assunto)
 
 
-# Empresa:priorizar o remetente; nunca transformar cargo/assunto em empresa.
-provedores = ('gmail.com', 'googlemail.com', 'hotmail.com', 'outlook.com',
-              'live.com', 'yahoo.com', 'yahoo.com.br', 'icloud.com', 'me.com',
-              'aol.com', 'terra.com.br', 'bol.com.br', 'uol.com.br', 'globo.com',
-              'proton.me', 'protonmail.com', 'mail.com', 'gmx.com',
-              'ada.tech', 'gupy.com.br', 'linkedin.com', 'infojobs.com.br')
-
-genericos = ('candidate-se', 'candidatese', 'rh', 'rrhh', 'recursos humanos',
-             'recrutamento', 'recruiting', 'suporte', 'equipe', 'time ',
-             'alertas', 'alerta', 'no-reply', 'noreply', 'nao-responda',
-             'notificacao', 'notificações', 'linkedin', 'gupy', 'infojobs',
-             'indeed', 'ada.tech', 'vagas', 'jobs', 'careers', 'carreiras',
-             'selection', 'teste', 'test ', 'test n8n', 'n8n', 'empresa',
-             'exemplo', 'loja', 'empresa x', 'escritório', 'escritorio', 'shop')
-
-palavras_cargo = ('estágio', 'estagio', 'estagiário', 'estagiaria', 'analista',
-                  'engenheiro', 'engenheira', 'desenvolvedor', 'desenvolvedora',
-                  'suporte técnico', 'suporte tecnico', 'trainee', 'devops',
-                  'júnior', 'junior', 'pleno', 'sênior', 'senior', 'intern',
-                  'internship', 'técnico', 'tecnico', 'coordenador', 'gerente',
-                  'assistente', 'programador', 'consultor', 'vaga', 'inscrição',
-                  'inscricao', 'oportunidade', 'currículo', 'curriculo',
-                  'entrevista', 'processo seletivo', '.net', 'java', 'python',
-                  'php', 'react', 'node.js', 'nodejs')
-
-ruido_assunto = ('urgente', 'hoje', 'só hoje', 'so hoje', 'nova data',
-                 'pendente', 'retorno', 'lembrete', 'atualização', 'atualizacao',
-                 'importante', 'parabéns', 'parabens', 'confirmado', 'cancelado',
-                 'aguardamos', 'resposta', 'status', 'atenção', 'atencao',
-                 'próxima', 'proxima', 'seu currículo', 'seu curriculo')
-
-
-def contem_termo(baixo, termo):
-    t = str(termo).strip().lower()
-    if not t:
-        return False
-    if len(t) <= 4:
-        separado = ' ' + ''.join(c if c.isalnum() else ' ' for c in baixo) + ' '
-        return (' ' + t + ' ') in separado
-    return t in baixo
-
-
 def empresa_valida(s):
-    cand = limpar(s).strip(' -|·')
-    baixo = cand.lower()
-    if not cand or len(cand) > 60:
-        return ''
-    if baixo.startswith(('está', 'esta ', 'foi ', 'será', 'sera ', 'em ',
-                         'com ', 'para ', 'pela ', 'na ', 'sua ', 'seu ',
-                         'próxima ', 'proxima ', 'por ')):
-        return ''
-    if any(p in baixo for p in palavras_cargo):
-        return ''
-    if any(r in baixo for r in ruido_assunto):
-        return ''
-    if any(contem_termo(baixo, g) for g in genericos):
-        return ''
-    return cand
-
-
-def empresa_do_dominio(endereco):
-    bruto = str(endereco or '').split('<')[-1].split('>')[0]
-    if '@' not in bruto:
-        return ''
-    dom = bruto.split('@')[-1].strip().lower().rstrip('.')
-    if not dom or dom in provedores:
-        return ''
-    for p in provedores:
-        if dom.endswith('.' + p):
+    ruins = ('está', 'esta ', 'foi ', 'será ', 'sera ', 'em ', 'com ', 'para ',
+             'próxima ', 'proxima ', 'sua ', 'seu ', 'na ', 'seu currículo',
+             'seu curriculo')
+    baixo = str(s or '').lower()
+    for r in ruins:
+        if baixo.startswith(r):
             return ''
-    for prefixo in ('www.', 'mail.', 'smtp.', 'recrutamento.', 'rh.',
-                    'carreiras.', 'careers.', 'jobs.', 'noreply.', 'no-reply.'):
-        if dom.startswith(prefixo):
-            dom = dom[len(prefixo):]
-            break
-    partes = dom.split('.')
-    if len(partes) < 2:
-        return ''
-    indice = -2
-    if len(partes) >= 3 and partes[-2] in ('com', 'net', 'org', 'gov', 'edu'):
-        indice = -3
-    nome = partes[indice].strip()
-    return empresa_valida(nome)
+    return str(s or '').strip()
 
 
 empresa = empresa_valida(depois_de(assunto, [
     'para a empresa ', 'à empresa ', 'a empresa ', 'na empresa ', 'da empresa ',
+    'pela ',
 ]))
-
-# 2) Nome de exibicao do From (quando nao e generico nem cargo).
-nome_remetente = limpar(remetente_original.split('<')[0]) if '<' in remetente_original else ''
-if not empresa and nome_remetente and '@' not in nome_remetente:
-    empresa = empresa_valida(nome_remetente)
-
-# 3) Dominio do From (descartando provedores de e-mail).
-if not empresa:
-    empresa = empresa_do_dominio(remetente_original)
-
-# 4) Ultimo recurso: suffix do assunto, somente se parecer empresa de verdade.
 if not empresa and ' - ' in assunto:
     empresa = empresa_valida(assunto.split(' - ')[-1])
 
-# Chave do cache: FNV-1a de assunto+remetente, sem guardar texto pessoal.
-base_chave = (assunto + "|" + remetente).strip().lower()[:500]
-h = 2166136261
-for ch in base_chave:
-    h = ((h ^ ord(ch)) * 16777619) & 0xFFFFFFFF
-# O prefixo invalida entradas antigas do cache (empresa extraida de forma incorreta).
-dados["chaveCache"] = "v49-%08x-%x" % (h, len(base_chave))
+genericos = ('candidate-se', 'time ', 'alertas', 'no-reply', 'noreply',
+             'linkedin', 'gupy', 'infojobs', 'indeed', 'ada.tech')
+nome_remetente = limpar(remetente_original.split('<')[0]) if '<' in remetente_original else ''
+if not empresa and nome_remetente and not any(g in nome_remetente.lower() for g in genericos):
+    empresa = nome_remetente
+if not empresa and '@' in remetente_original:
+    empresa = remetente_original.split('<')[-1].split('>')[0].split('@')[-1].strip()
+if not empresa:
+    empresa = nome_remetente or limpar(remetente_original)
+
+# Identidade da mensagem: id do Gmail (imutavel e unico por mensagem).
+# NAO usar hash de assunto+remetente: isso colapsa e-mails diferentes e faz o
+# segundo herdar a classificacao do primeiro.
+dados["chave"] = str(dados.get("id") or dados.get("messageId") or "")
+
+# Chave de negocio (empresa|vaga|classe) - so para relatorio, nao e usada no upsert.
+dados["chaveNegocio"] = (
+    str(empresa or "") + "|" + str(vaga or "") + "|" + str(classificacao or "")
+).strip().lower()[:300]
 
 precisa_ia = classificacao == ""
 
